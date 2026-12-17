@@ -9,6 +9,10 @@ import com.crispstatus.app.data.OutputStore
 import com.crispstatus.app.diag.AppLog
 import com.crispstatus.app.diag.CrashReporter
 import com.crispstatus.app.domain.PresetId
+import com.crispstatus.app.media.PhotoMode
+import com.crispstatus.app.media.PhotoOptimizer
+import com.crispstatus.app.media.PhotoRequest
+import com.crispstatus.app.media.PhotoToVideo
 import com.crispstatus.app.media.UnsupportedMediaException
 import com.crispstatus.app.media.VideoOptimizer
 import com.crispstatus.app.media.VideoRequest
@@ -21,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 sealed interface JobRequest {
     val itemCount: Int
@@ -28,6 +33,11 @@ sealed interface JobRequest {
 
     data class Video(val request: VideoRequest) : JobRequest {
         override val itemCount get() = request.parts.size
+        override val estimatedBytes get() = request.estimatedBytes
+    }
+
+    data class Photos(val request: PhotoRequest) : JobRequest {
+        override val itemCount get() = request.uris.size
         override val estimatedBytes get() = request.estimatedBytes
     }
 }
@@ -56,6 +66,8 @@ class JobRunner(
     private val scope: CoroutineScope,
     private val store: OutputStore,
     private val videoOptimizer: VideoOptimizer,
+    private val photoOptimizer: PhotoOptimizer,
+    private val photoToVideo: PhotoToVideo,
 ) {
     private val _state = MutableStateFlow<JobState>(JobState.Idle)
     val state: StateFlow<JobState> = _state.asStateFlow()
@@ -91,12 +103,12 @@ class JobRunner(
 
     private suspend fun run(request: JobRequest) {
         val title = titleOf(request)
+        val progress = { index: Int, fraction: Float -> report(title, index, request.itemCount, fraction) }
         try {
             checkFreeSpace(request)
             val outputs = when (request) {
-                is JobRequest.Video -> videoOptimizer.optimize(request.request) { index, fraction ->
-                    report(title, index, request.itemCount, fraction)
-                }
+                is JobRequest.Video -> videoOptimizer.optimize(request.request, progress)
+                is JobRequest.Photos -> optimizePhotos(request.request, progress)
             }
             AppLog.i("Job done: ${outputs.size} file(s)")
             _state.value = JobState.Done(outputs)
@@ -110,6 +122,33 @@ class JobRunner(
                     e is ExportException &&
                     request.request.preset.id != PresetId.FAST_LOADING,
             )
+        }
+    }
+
+    /** Each photo becomes its own file. On failure or cancellation all files of the job are deleted. */
+    private suspend fun optimizePhotos(request: PhotoRequest, onProgress: (Int, Float) -> Unit): List<OutputItem> {
+        val stamp = store.newJobStamp()
+        val created = mutableListOf<File>()
+        try {
+            return request.uris.mapIndexed { index, uri ->
+                onProgress(index, 0f)
+                val label = "Photo ${index + 1}"
+                when (request.mode) {
+                    PhotoMode.IMAGE -> {
+                        val file = store.outputFile(stamp, "photo${index + 1}.jpg").also { created += it }
+                        photoOptimizer.toJpeg(uri, file, label)
+                    }
+                    PhotoMode.VIDEO -> {
+                        val file = store.outputFile(stamp, "photo${index + 1}.mp4").also { created += it }
+                        photoToVideo.toVideo(uri, file, request.videoSeconds, request.fill, label) {
+                            onProgress(index, it)
+                        }
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            created.forEach { it.delete() }
+            throw e
         }
     }
 
@@ -139,6 +178,7 @@ class JobRunner(
 
     private fun titleOf(request: JobRequest) = when (request) {
         is JobRequest.Video -> "Optimizing video"
+        is JobRequest.Photos -> if (request.itemCount > 1) "Preparing photos" else "Preparing photo"
     }
 
     private companion object {

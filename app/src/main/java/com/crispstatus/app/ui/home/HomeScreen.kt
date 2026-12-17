@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,7 +26,12 @@ import com.crispstatus.app.R
 import com.crispstatus.app.ui.common.ScreenScaffold
 
 @Composable
-fun HomeScreen(onOpenVideo: () -> Unit, onOpenInspector: () -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    onOpenVideo: () -> Unit,
+    onOpenPhoto: () -> Unit,
+    onOpenInspector: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {
         Text(
             "Get videos and photos ready for your Status before you share them, " +
@@ -34,6 +40,8 @@ fun HomeScreen(onOpenVideo: () -> Unit, onOpenInspector: () -> Unit, onOpenSetti
         )
         Spacer(Modifier.height(20.dp))
         BigCard(Icons.Filled.PlayArrow, "Video", "Trim, split into parts and share", onOpenVideo)
+        Spacer(Modifier.height(12.dp))
+        BigCard(Icons.Filled.Star, "Photo", "As a clean photo or a sharp still video", onOpenPhoto)
         Spacer(Modifier.height(24.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallEntry(Icons.Filled.Info, "Inspector", onOpenInspector)

@@ -7,6 +7,8 @@ import com.crispstatus.app.data.OutputStore
 import com.crispstatus.app.domain.Limits
 import com.crispstatus.app.job.JobRunner
 import com.crispstatus.app.media.MediaProbe
+import com.crispstatus.app.media.PhotoOptimizer
+import com.crispstatus.app.media.PhotoToVideo
 import com.crispstatus.app.media.TransformerRunner
 import com.crispstatus.app.media.VideoOptimizer
 import com.crispstatus.app.share.WhatsAppSharer
@@ -27,7 +29,14 @@ class AppContainer(val app: Application) {
     val store = OutputStore(app)
     val sharer = WhatsAppSharer(app, store)
     private val runner = TransformerRunner(app)
-    val jobs = JobRunner(app, appScope, store, VideoOptimizer(runner, probe, store))
+    val jobs = JobRunner(
+        appContext = app,
+        scope = appScope,
+        store = store,
+        videoOptimizer = VideoOptimizer(runner, probe, store),
+        photoOptimizer = PhotoOptimizer(app),
+        photoToVideo = PhotoToVideo(app, runner, probe, store),
+    )
 }
 
 @Composable
