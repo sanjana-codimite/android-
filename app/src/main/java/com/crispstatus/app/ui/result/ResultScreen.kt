@@ -1,7 +1,12 @@
 package com.crispstatus.app.ui.result
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -31,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crispstatus.app.appContainer
 import com.crispstatus.app.data.OutputItem
@@ -55,6 +62,8 @@ fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var pickTargetFor by remember { mutableStateOf<List<OutputItem>?>(null) }
+    var previewing by remember { mutableStateOf<OutputItem?>(null) }
+    var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<UiError?>(null) }
 
     fun launch(intent: Intent) {
@@ -78,6 +87,40 @@ fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
         }
     }
 
+    fun save(items: List<OutputItem>) {
+        saving = true
+        scope.launch {
+            try {
+                val folder = container.store.saveToGallery(items)
+                snackbar.showSnackbar("Saved ${items.size} file${if (items.size > 1) "s" else ""} to $folder")
+            } catch (e: Exception) {
+                AppLog.e("Save to gallery failed", e)
+                error = UiError(
+                    "Couldn't save to the gallery: ${e.message}",
+                    CrashReporter.errorReport(context, "Save to gallery", e),
+                )
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val items = outputs
+        if (granted && items != null) {
+            save(items)
+        } else if (!granted) {
+            scope.launch { snackbar.showSnackbar("Saving needs the storage permission on this Android version.") }
+        }
+    }
+
+    fun saveAll(items: List<OutputItem>) {
+        val needsPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) else save(items)
+    }
+
     ScreenScaffold(title = "Result", onBack = onBack, snackbarHostState = snackbar) {
         if (outputs.isNullOrEmpty()) {
             Text("Nothing to show yet.", style = MaterialTheme.typography.bodyLarge)
@@ -95,13 +138,24 @@ fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                outputs.forEach { item -> OutputCard(item, onShare = { shareToWhatsApp(listOf(item)) }) }
+                outputs.forEach { item ->
+                    OutputCard(
+                        item = item,
+                        onPlay = { previewing = item },
+                        onShare = { shareToWhatsApp(listOf(item)) },
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = { launch(container.sharer.chooserIntent(outputs)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Share elsewhere") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { saveAll(outputs) }, enabled = !saving, modifier = Modifier.weight(1f)) {
+                    Text(if (saving) "Saving…" else "Save to gallery")
+                }
+                OutlinedButton(
+                    onClick = { launch(container.sharer.chooserIntent(outputs)) },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Share elsewhere") }
+            }
             error?.let {
                 Spacer(Modifier.height(12.dp))
                 ErrorCard(it)
@@ -109,6 +163,8 @@ fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
             TextButton(onClick = onHome) { Text("Done") }
         }
     }
+
+    previewing?.let { PreviewDialog(it, onDismiss = { previewing = null }) }
 
     pickTargetFor?.let { items ->
         AlertDialog(
@@ -131,9 +187,13 @@ fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
 }
 
 @Composable
-private fun OutputCard(item: OutputItem, onShare: () -> Unit) {
+private fun OutputCard(item: OutputItem, onPlay: () -> Unit, onShare: () -> Unit) {
+    val isVideo = item.mimeType.startsWith("video/")
     Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPlay) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = if (isVideo) "Play ${item.label}" else "View ${item.label}")
+            }
             Column(Modifier.weight(1f)) {
                 Text(item.label, style = MaterialTheme.typography.titleMedium)
                 val details = listOfNotNull(

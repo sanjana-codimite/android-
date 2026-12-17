@@ -8,6 +8,11 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!-- Save to gallery on Android 8–9 only. Android 10+ saves through MediaStore without it. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
     <!-- Package visibility (Android 11+): only to check whether WhatsApp is installed. -->
     <queries>
         <package android:name="com.whatsapp" />

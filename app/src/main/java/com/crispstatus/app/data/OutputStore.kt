@@ -1,10 +1,18 @@
 package com.crispstatus.app.data
 
+import android.content.ContentValues
 import android.content.Context
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.os.storage.StorageManager
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.crispstatus.app.R
 import com.crispstatus.app.diag.AppLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -46,6 +54,56 @@ class OutputStore(private val context: Context) {
     }
 
     fun uriFor(file: File): Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+
+    /**
+     * Copies [items] into the gallery: Movies/<app name> or Pictures/<app name>.
+     * API 29+ needs no permission; API 26–28 needs WRITE_EXTERNAL_STORAGE, which the caller requests.
+     * Returns the folder path shown to the user.
+     */
+    suspend fun saveToGallery(items: List<OutputItem>): String = withContext(Dispatchers.IO) {
+        val album = context.getString(R.string.app_name)
+        items.forEach { save(it, album) }
+        AppLog.i("Saved ${items.size} file(s) to the gallery")
+        val isVideo = items.first().mimeType.startsWith("video/")
+        "${if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES}/$album"
+    }
+
+    private fun save(item: OutputItem, album: String) {
+        val isVideo = item.mimeType.startsWith("video/")
+        val directory = if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val collection = if (isVideo) {
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            } else {
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, item.file.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, item.mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$directory/$album")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, values) ?: throw IOException("The gallery refused ${item.file.name}")
+            try {
+                val out = resolver.openOutputStream(uri) ?: throw IOException("Can't write ${item.file.name}")
+                out.use { stream -> item.file.inputStream().use { it.copyTo(stream) } }
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (e: Exception) {
+                resolver.delete(uri, null, null)
+                throw e
+            }
+        } else {
+            @Suppress("DEPRECATION") // The documented way to reach the shared folders on API 26–28.
+            val folder = File(Environment.getExternalStoragePublicDirectory(directory), album)
+            if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Can't create the $directory/$album folder")
+            val target = File(folder, item.file.name)
+            item.file.copyTo(target, overwrite = true)
+            MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(item.mimeType), null)
+        }
+    }
 
     /** Deletes outputs older than 24 h and all scratch files. Call off the main thread. */
     fun clearOldFiles() {
