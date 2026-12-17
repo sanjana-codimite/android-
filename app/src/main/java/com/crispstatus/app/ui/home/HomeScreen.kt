@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -14,13 +15,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.crispstatus.app.R
 import com.crispstatus.app.ui.common.ScreenScaffold
 
 @Composable
-fun HomeScreen(onOpenSettings: () -> Unit) {
+fun HomeScreen(onOpenInspector: () -> Unit, onOpenSettings: () -> Unit) {
     ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {
         Text(
             "Get videos and photos ready for your Status before you share them, " +
@@ -29,10 +31,16 @@ fun HomeScreen(onOpenSettings: () -> Unit) {
         )
         Spacer(Modifier.height(24.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Filled.Settings, contentDescription = null)
-                Text("Settings", modifier = Modifier.padding(start = 8.dp))
-            }
+            SmallEntry(Icons.Filled.Info, "Inspector", onOpenInspector)
+            SmallEntry(Icons.Filled.Settings, "Settings", onOpenSettings)
         }
+    }
+}
+
+@Composable
+private fun SmallEntry(icon: ImageVector, label: String, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Icon(icon, contentDescription = null)
+        Text(label, modifier = Modifier.padding(start = 8.dp))
     }
 }
