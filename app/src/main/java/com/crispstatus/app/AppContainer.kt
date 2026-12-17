@@ -3,11 +3,31 @@ package com.crispstatus.app
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.crispstatus.app.data.OutputStore
+import com.crispstatus.app.domain.Limits
+import com.crispstatus.app.job.JobRunner
 import com.crispstatus.app.media.MediaProbe
+import com.crispstatus.app.media.TransformerRunner
+import com.crispstatus.app.media.VideoOptimizer
+import com.crispstatus.app.share.WhatsAppSharer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** The app's long-lived services, created once in [CrispApplication]. */
 class AppContainer(val app: Application) {
+    /** Lives as long as the process; used for jobs that must survive screen changes. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val limits: StateFlow<Limits> = MutableStateFlow(Limits())
+
     val probe = MediaProbe(app)
+    val store = OutputStore(app)
+    val sharer = WhatsAppSharer(app, store)
+    private val runner = TransformerRunner(app)
+    val jobs = JobRunner(app, appScope, store, VideoOptimizer(runner, probe, store))
 }
 
 @Composable

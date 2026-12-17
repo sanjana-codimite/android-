@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Optimized files in cacheDir/out, shared with WhatsApp and other apps. -->
+    <cache-path name="out" path="out/" />
+</paths>
