@@ -36,13 +36,6 @@ fun CrispApp() {
     val back: () -> Unit = { nav.popBackStack() }
     val home: () -> Unit = { nav.popBackStack(Routes.HOME, inclusive = false) }
 
-    // Media shared into the app opens the Video or Photo screen, which then takes it from the inbox.
-    val incoming by appContainer().inbox.pending.collectAsStateWithLifecycle()
-    LaunchedEffect(incoming) {
-        val media = incoming ?: return@LaunchedEffect
-        nav.navigate(if (media.video != null) Routes.VIDEO else Routes.PHOTO) { popUpTo(Routes.HOME) }
-    }
-
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) {
             HomeScreen(
@@ -75,5 +68,13 @@ fun CrispApp() {
         }
         composable(Routes.DEBUG) { DebugInfoScreen(onBack = back) }
     }
+
+    // Media shared into the app opens the Video or Photo screen, which then takes it from the inbox.
+    val incoming by appContainer().inbox.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(incoming) {
+        val media = incoming ?: return@LaunchedEffect
+        nav.navigate(if (media.video != null) Routes.VIDEO else Routes.PHOTO) { popUpTo(Routes.HOME) }
+    }
+
     CrashReportDialog()
 }
