@@ -23,6 +23,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ fun PhotoScreen(onBack: () -> Unit, onStarted: () -> Unit) {
 
     val picker = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris -> vm.setPhotos(uris) }
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    LaunchedEffect(Unit) { vm.setPhotos(container.inbox.takePhotos()) }
 
     ScreenScaffold(title = "Photo", onBack = onBack) {
         if (ui.uris.isEmpty()) {

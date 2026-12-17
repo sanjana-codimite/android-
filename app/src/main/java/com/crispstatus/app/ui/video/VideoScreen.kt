@@ -24,6 +24,7 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,6 +65,7 @@ fun VideoScreen(onBack: () -> Unit, onStarted: () -> Unit) {
 
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(vm::load) }
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) }
+    LaunchedEffect(Unit) { container.inbox.takeVideo()?.let(vm::load) }
 
     ScreenScaffold(title = "Video", onBack = onBack) {
         val info = ui.info

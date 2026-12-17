@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -30,6 +31,7 @@ fun HomeScreen(
     onOpenVideo: () -> Unit,
     onOpenPhoto: () -> Unit,
     onOpenInspector: () -> Unit,
+    onOpenTips: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {
@@ -45,6 +47,7 @@ fun HomeScreen(
         Spacer(Modifier.height(24.dp))
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SmallEntry(Icons.Filled.Info, "Inspector", onOpenInspector)
+            SmallEntry(Icons.Filled.CheckCircle, "Tips", onOpenTips)
             SmallEntry(Icons.Filled.Settings, "Settings", onOpenSettings)
         }
     }
