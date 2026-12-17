@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A faceted diamond, kept inside the adaptive-icon safe zone (the middle 66 of 108 units). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crown -->
+    <path android:fillColor="#CFD8FF" android:pathData="M32,50 L40,38 L44,50 Z" />
+    <path android:fillColor="#E8EDFF" android:pathData="M40,38 L49,38 L44,50 Z" />
+    <path android:fillColor="#AFBDFF" android:pathData="M49,38 L54,50 L44,50 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M49,38 L59,38 L54,50 Z" />
+    <path android:fillColor="#AFBDFF" android:pathData="M59,38 L64,50 L54,50 Z" />
+    <path android:fillColor="#E8EDFF" android:pathData="M59,38 L68,38 L64,50 Z" />
+    <path android:fillColor="#CFD8FF" android:pathData="M68,38 L76,50 L64,50 Z" />
+    <!-- Pavilion -->
+    <path android:fillColor="#7C86F2" android:pathData="M32,50 L44,50 L54,74 Z" />
+    <path android:fillColor="#9AA6FF" android:pathData="M44,50 L54,50 L54,74 Z" />
+    <path android:fillColor="#8A7CF0" android:pathData="M54,50 L64,50 L54,74 Z" />
+    <path android:fillColor="#6A5AD8" android:pathData="M64,50 L76,50 L54,74 Z" />
+</vector>

@@ -1,0 +1,38 @@
+package com.crispstatus.app.ui.home
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.crispstatus.app.R
+import com.crispstatus.app.ui.common.ScreenScaffold
+
+@Composable
+fun HomeScreen(onOpenSettings: () -> Unit) {
+    ScreenScaffold(title = stringResource(R.string.app_name), onBack = null) {
+        Text(
+            "Get videos and photos ready for your Status before you share them, " +
+                "so they stay as sharp as Status allows.",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(Modifier.height(24.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Settings, contentDescription = null)
+                Text("Settings", modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+    }
+}
