@@ -36,11 +36,18 @@ data class MediaInfo(
     val sizeBytes: Long?,
     /** Null for images. */
     val isHdr: Boolean?,
+    /** H.264 profile and level, for example "Main, level 3.1". Null for other codecs and images. */
+    val videoProfile: String? = null,
+    /** MP4 index before the media data. Null when unknown or not an MP4. */
+    val fastStart: Boolean? = null,
 ) {
     val displayWidth: Int get() = if (rotationDegrees % 180 == 0) width else height
     val displayHeight: Int get() = if (rotationDegrees % 180 == 0) height else width
     val hasAudio: Boolean get() = audioCodecMime != null
 }
+
+private const val CSD_0 = "csd-0"
+private val MP4_CONTAINERS = setOf("video/mp4", "video/quicktime", "video/3gpp")
 
 class UnsupportedMediaException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
@@ -94,11 +101,12 @@ class MediaProbe(private val context: Context) {
             ?: meta.overallBitrateBps?.let { it - (audioBps ?: 0) }
         val transfer = video.numberOrNull(MediaFormat.KEY_COLOR_TRANSFER)?.toInt() ?: meta.colorTransfer
         val codec = video.getString(MediaFormat.KEY_MIME)
+        val container = meta.containerMime ?: mimeType(uri)
 
         return MediaInfo(
             displayName = name,
             kind = MediaKind.VIDEO,
-            containerMime = meta.containerMime ?: mimeType(uri),
+            containerMime = container,
             codecMime = codec,
             audioCodecMime = audioFormat?.getString(MediaFormat.KEY_MIME),
             width = video.getInteger(MediaFormat.KEY_WIDTH),
@@ -112,7 +120,21 @@ class MediaProbe(private val context: Context) {
             isHdr = transfer == MediaFormat.COLOR_TRANSFER_ST2084 ||
                 transfer == MediaFormat.COLOR_TRANSFER_HLG ||
                 codec == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION,
+            videoProfile = if (codec == MediaFormat.MIMETYPE_VIDEO_AVC) h264Profile(video) else null,
+            fastStart = if (container in MP4_CONTAINERS) readFastStart(uri) else null,
         )
+    }
+
+    private fun h264Profile(format: MediaFormat): String? {
+        if (!format.containsKey(CSD_0)) return null
+        val buffer = format.getByteBuffer(CSD_0)?.duplicate() ?: return null
+        return Mp4Inspect.h264Profile(ByteArray(buffer.remaining()).also { buffer.get(it) })
+    }
+
+    private fun readFastStart(uri: Uri): Boolean? = try {
+        resolver.openInputStream(uri)?.use(Mp4Inspect::moovBeforeMdat)
+    } catch (_: Exception) {
+        null
     }
 
     private fun probeImage(uri: Uri, name: String, size: Long?, mime: String): MediaInfo {

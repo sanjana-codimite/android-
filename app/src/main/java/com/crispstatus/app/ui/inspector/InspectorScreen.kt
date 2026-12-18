@@ -79,6 +79,7 @@ private fun MediaInfo.fields(): List<Pair<String, String>> = buildList {
     add("File" to displayName)
     add("Container" to (containerMime ?: "Unknown"))
     add((if (kind == MediaKind.IMAGE) "Format" else "Video codec") to codecName(codecMime))
+    videoProfile?.let { add("H.264 profile" to it) }
     add("Stored size" to "$width × $height")
     add("Rotation" to "$rotationDegrees°")
     add("Shown as" to "$displayWidth × $displayHeight")
@@ -94,6 +95,7 @@ private fun MediaInfo.fields(): List<Pair<String, String>> = buildList {
         )
         add("Duration" to (durationMs?.let(::formatDurationPrecise) ?: "Unknown"))
         add("HDR" to if (isHdr == true) "Yes" else "No")
+        fastStart?.let { add("Fast start (index first)" to if (it) "Yes" else "No") }
     }
     add("File size" to (sizeBytes?.let { "${formatMegabytes(it)} ($it bytes)" } ?: "Unknown"))
 }

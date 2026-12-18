@@ -26,6 +26,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Caches Gradle and its dependencies between runs: faster builds, fewer free minutes used.
       - uses: gradle/actions/setup-gradle@v6
 
       # The runner's preinstalled SDK may not have the newest platform yet.
@@ -49,6 +50,8 @@ jobs:
         with:
           name: CrispStatus-${{ github.run_number }}
           path: dist/*.apk
+          # The Release keeps the APK; a short-lived backup keeps the free 500 MB storage clear.
+          retention-days: 3
 
       - name: Publish GitHub Release
         env:

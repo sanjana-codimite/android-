@@ -6,14 +6,12 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.Composition
-import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
-import androidx.media3.transformer.VideoEncoderSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,7 +22,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Runs one Media3 Transformer export to H.264/AAC MP4 as a suspend function.
+ * Runs one Media3 Transformer export to H.264/AAC MP4 (fast start, no B-frames) as a suspend function.
  * Cancelling the coroutine cancels the export. Progress (0..1) is polled every 250 ms.
  */
 @OptIn(UnstableApi::class)
@@ -52,16 +50,13 @@ class TransformerRunner(private val context: Context) {
         }
         try {
             suspendCancellableCoroutine { continuation ->
-                val encoders = DefaultEncoderFactory.Builder(context)
-                    .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(videoBps).build())
-                    .setEnableFallback(true)
-                if (audioBps != null) {
-                    encoders.setRequestedAudioEncoderSettings(AudioEncoderSettings.Builder().setBitrate(audioBps).build())
-                }
                 val created = Transformer.Builder(context)
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                    .setEncoderFactory(encoders.build())
+                    .setEncoderFactory(StatusEncoderFactory(context, videoBps, audioBps))
+                    // Fast start: the in-app muxer reserves room at the start of the file and
+                    // writes the index (moov) there, before the media data.
+                    .setMuxerFactory(InAppMp4Muxer.Factory().setAttemptStreamableOutputEnabled(true))
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             continuation.resume(exportResult)

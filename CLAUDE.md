@@ -21,7 +21,9 @@ file on the phone **before** sharing, so WhatsApp has as little as possible left
 ### Hard requirements
 - **No watermark, ever.** Never draw text, logos or overlays on the user's media.
 - **No paywall, no ads, no accounts, no analytics.**
-- **No INTERNET permission.** Everything runs on the device.
+- **Network only for Cloud delivery (section 13).** Encoding runs on the device. The only network
+  calls allowed are to Meta's WhatsApp Cloud API (`graph.facebook.com`), and only when the user taps
+  "Send via Cloud". No other hosts.
 - Length limits come from the constants in `StatusSpec.kt`, never from hard-coded numbers in other files.
 - Installs as a sideloaded APK (no Play Store needed).
 
@@ -91,7 +93,9 @@ the phone from the repo's Releases page and test it there. So:
   (`permissions: contents: write`):
   `gh release create build-<run number> app/build/outputs/apk/release/*.apk --title "Build <n>" --notes "<commit message>"`.
   Rename the APK to `CrispStatus-<n>.apk`. Delete releases older than the newest 5.
-- Also upload the APK as a workflow artifact (a backup).
+- Also upload the APK as a workflow artifact (a backup) with `retention-days: 3`, so it doesn't fill
+  the free plan's 500 MB storage for private repos.
+- Cache Gradle (setup-gradle does this) so builds stay fast and use fewer of the free monthly minutes.
 
 ### 3.2 Signing (same key every build, so updates install over each other)
 - A separate manual workflow, `init-keystore.yml` (`workflow_dispatch` only), runs `keytool` on the runner
@@ -352,7 +356,7 @@ the owner which Release number to install and what to test on the phone. Unit te
 - [ ] Share-into-app intent filters work from the gallery
 - [ ] Settings overrides apply and reset
 - [ ] Tips screen, dark mode, app icon, app name
-- [ ] No INTERNET permission in the merged manifest (check `app/build/intermediates/merged_manifests`)
+- [ ] Only network code is the Cloud API client in `cloud/` (search the code for other HTTP use)
 - [ ] No watermark or overlay anywhere
 
 **Phase 6: Release polish**
@@ -385,3 +389,101 @@ the owner which Release number to install and what to test on the phone. Unit te
 - When you're unsure whether a Media3 API exists in the chosen version, check the source. Don't guess.
 - When an assumption in this file turns out wrong on a real device (for example a limit WhatsApp changed),
   tell the owner and suggest the change to `StatusSpec.kt`. Don't silently change behaviour.
+
+---
+
+## 13. Cloud delivery mode (how PureStatus and WhatStatHD get sharper Status)
+
+**Finding from device testing:** sharing the file to the WhatsApp app (even in HD, or HD to chat then
+forward) always ends up at WhatsApp's HD-chat quality, because the **WhatsApp app on the phone**
+re-compresses before upload. Apps like PureStatus avoid this: the user sends an activation message to
+the app's WhatsApp Business number, which opens a 24-hour window. The app then **sends the video to the
+user through the official WhatsApp Business Cloud API**, and the user forwards that received video to
+My status. A video sent through the API isn't re-encoded by the phone app, so the bitrate prepared by
+this app arrives as-is (up to the API's limits).
+
+**Cloud delivery is optional and can be set up later.** Build all of section 13 without any Meta
+account. Until Cloud settings are filled in and **Test connection** has succeeded once, the app behaves
+exactly as before (normal sharing). "Send via Cloud" is hidden, and only a small "Set up Cloud delivery
+(optional)" link shows in Settings. Never block or crash because Cloud settings are empty.
+
+### 13.1 One-time setup (the owner does this; write `docs/cloud-setup.md` with these steps)
+Note for the setup doc: Meta registers **test numbers** automatically. Do **not** call the `/register`
+endpoint on a test number. Setting a PIN there can cause error 131031 (account locked).
+1. Create a Meta developer account and an app with the **WhatsApp** product (developers.facebook.com).
+2. Meta creates a free **test business phone number**. Copy its **Phone number ID**.
+3. Under API Setup, add the owner's own WhatsApp number as a recipient (test numbers allow up to 5).
+4. Create a **permanent access token**: Business settings → System users → add a system user → assign the
+   app → generate a token with `whatsapp_business_messaging` (and `whatsapp_business_management`). The
+   temporary token on the API Setup page expires after about 24 h; it's only for a quick first test.
+5. In the app's **Cloud settings** screen, enter: Phone number ID, access token, the test number
+   (to open the chat) and the owner's own number in international format.
+
+### 13.2 Security
+- This is a **personal** app. The token lives only on the owner's phone: store it encrypted with an
+  Android Keystore key (AES/GCM), never in source code, logs, crash reports, the Git repo or CI.
+- Add `INTERNET` permission. Talk only to `https://graph.facebook.com`.
+- Show a warning in Cloud settings: "Don't share this APK after entering your token."
+
+### 13.3 Encoding rules for Cloud delivery (stricter than normal)
+Meta's docs: video must be MP4 with **H.264 + AAC**, one audio stream or none, **max 16 MB**. Android
+WhatsApp clients do **not** support H.264 **High profile with B-frames**. So:
+- Request **Main profile (or Baseline) with no B-frames** (`VideoEncoderSettings` encoding profile/level
+  and `setMaxBFrames(0)` or the version's equivalent; check that the encoder accepts it, otherwise fall back
+  to Baseline). Use these settings for all outputs, not only Cloud ones.
+- Put the `moov` atom before `mdat` (fast start): use Media3's in-app MP4 muxer with streamable output if
+  the version has it.
+- Hard size limit: 16 MB → `CLOUD_MAX_BYTES = 16_000_000` with the planner's safety factor. Verify after
+  encoding and re-encode at a lower bitrate if it's over (section 5.5, step 6).
+- The size cap is why splitting matters: at 16 MB, a 90 s part only gets ~1.3 Mbps but a 30 s part gets
+  ~4 Mbps. In Cloud mode, suggest **Split 30 s** as the default for the sharpest result, but keep
+  **Full length** available.
+- Photos in Cloud mode: send *Photo as video* (images through the API are capped at 5 MB and may still
+  get processed). JPEG mode can also be sent as an `image` message (≤ 5 MB).
+
+### 13.4 API calls (`cloud/WhatsAppCloudClient.kt`, OkHttp + kotlinx.serialization)
+Graph API version: put it in one constant (`GRAPH_VERSION`); use the current version from Meta's docs.
+1. Upload: `POST https://graph.facebook.com/{ver}/{phoneNumberId}/media`, multipart:
+   `messaging_product=whatsapp`, `type=video/mp4`, `file=@part.mp4`. Response: `{ "id": "<MEDIA_ID>" }`.
+2. Send: `POST https://graph.facebook.com/{ver}/{phoneNumberId}/messages`, JSON:
+   `{"messaging_product":"whatsapp","recipient_type":"individual","to":"<OWNER_NUMBER>","type":"video","video":{"id":"<MEDIA_ID>"}}`.
+   Several parts: send them one by one **in order**, waiting for each send response.
+3. Header: `Authorization: Bearer <token>`. Timeouts: 120 s for upload. Show upload progress.
+4. Errors (show plain messages + **Copy details**):
+   - Code **131047** (outside the 24-hour window): "Open your Status number chat and send any message,
+     then try again", with an **Open chat** button.
+   - Code **190** / 401: token invalid or expired → open Cloud settings.
+   - Recipient not in the allowed list → explain step 3 of the setup.
+   - Code **131031** (Business Account locked): "Meta has locked your WhatsApp Business account. Check
+     WhatsApp Manager → Account overview and request a review. Normal sharing still works."
+   - Code **133010** (account not registered): explain that the number isn't active on Cloud API yet and
+     link to `docs/cloud-setup.md`.
+   - Note: the send request can succeed (returns a `wamid`) and the message can still fail later. Without
+     a webhook the app can't see that, so after sending show: "Didn't arrive within a minute? Tap Activate,
+     then try again."
+   - Media/format errors → show Meta's error message as it is.
+
+### 13.5 UI
+- **Activate** button (Result screen and Cloud settings): opens
+  `https://wa.me/<testNumber>?text=Start` so the owner sends one message and opens the 24 h window.
+  Save the time; show "Window open until HH:MM" (estimate only, because the API decides).
+- Result screen: **Send via Cloud** (main button when Cloud is set up) + the normal share buttons.
+- After sending: "Sent. Open the chat, long-press the video → Forward → My status." plus an
+  **Open chat** button. Tell the user not to edit the video in WhatsApp before posting.
+
+### 13.6 Costs and limits (tell the owner; numbers checked Dec 2026, may change)
+- The test number needs no payment method. Replies inside the 24 h window are "service" messages:
+  since 1 Oct 2026 Meta gives 1,000 free per business number per month, then charges per message.
+  Personal use stays far below that.
+- The allowed-recipient list (max 5) applies while the app is in development mode. That's fine for
+  personal use.
+
+**Phase 7: Cloud delivery**
+- [ ] With no Cloud settings, the app looks and works exactly like Phase 6 (no Cloud button, no errors)
+- [ ] Cloud settings screen with encrypted token storage and a **Test connection** button (sends a
+      text message "Crisp Status connected" to the owner's number)
+- [ ] Encoder uses Main/Baseline profile, no B-frames, fast start; outputs ≤ 16 MB
+- [ ] Single video, split parts and photo-as-video send through the API and arrive in the chat in order
+- [ ] 131047 and invalid-token errors show the right guidance
+- [ ] Owner compares on a second phone: (a) normal share, (b) HD-to-chat-then-forward, (c) Cloud then
+      forward. Write down the result in `docs/results.md`
