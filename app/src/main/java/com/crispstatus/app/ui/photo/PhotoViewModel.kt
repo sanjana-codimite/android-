@@ -21,7 +21,10 @@ data class PhotoUiState(
 )
 
 class PhotoViewModel(private val container: AppContainer) : ViewModel() {
-    private val _ui = MutableStateFlow(PhotoUiState())
+    // Cloud delivery: Photo as video looks sharpest and isn't held to the 5 MB image limit (CLAUDE.md 13.3).
+    private val _ui = MutableStateFlow(
+        PhotoUiState(mode = if (container.cloud.ready.value) PhotoMode.VIDEO else PhotoMode.IMAGE),
+    )
     val ui: StateFlow<PhotoUiState> = _ui.asStateFlow()
 
     fun setPhotos(uris: List<Uri>) {

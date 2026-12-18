@@ -58,7 +58,15 @@ data class VideoEstimate(
 )
 
 class VideoViewModel(private val container: AppContainer) : ViewModel() {
-    private val _ui = MutableStateFlow(VideoUiState())
+    // Cloud delivery caps parts at 16 MB, so Split 30 s is the sharpest default (CLAUDE.md 13.3).
+    // Full length stays one tap away.
+    private val _ui = MutableStateFlow(
+        if (container.cloud.ready.value) {
+            VideoUiState(split = true, segmentSeconds = StatusSpec.CLOUD_DEFAULT_SPLIT_SECONDS)
+        } else {
+            VideoUiState()
+        },
+    )
     val ui: StateFlow<VideoUiState> = _ui.asStateFlow()
     val limits: StateFlow<Limits> = container.limits
 

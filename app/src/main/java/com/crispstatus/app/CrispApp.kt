@@ -7,6 +7,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.crispstatus.app.ui.cloud.CloudSettingsScreen
 import com.crispstatus.app.ui.common.CrashReportDialog
 import com.crispstatus.app.ui.home.HomeScreen
 import com.crispstatus.app.ui.inspector.InspectorScreen
@@ -28,6 +29,7 @@ private object Routes {
     const val TIPS = "tips"
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
+    const val CLOUD = "cloud"
 }
 
 @Composable
@@ -60,13 +62,20 @@ fun CrispApp() {
                 onLeave = back,
             )
         }
-        composable(Routes.RESULT) { ResultScreen(onBack = back, onHome = home) }
+        composable(Routes.RESULT) {
+            ResultScreen(onBack = back, onHome = home, onOpenCloudSettings = { nav.navigate(Routes.CLOUD) })
+        }
         composable(Routes.INSPECTOR) { InspectorScreen(onBack = back) }
         composable(Routes.TIPS) { TipsScreen(onBack = back) }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = back, onOpenDebug = { nav.navigate(Routes.DEBUG) })
+            SettingsScreen(
+                onBack = back,
+                onOpenCloud = { nav.navigate(Routes.CLOUD) },
+                onOpenDebug = { nav.navigate(Routes.DEBUG) },
+            )
         }
         composable(Routes.DEBUG) { DebugInfoScreen(onBack = back) }
+        composable(Routes.CLOUD) { CloudSettingsScreen(onBack = back) }
     }
 
     // Media shared into the app opens the Video or Photo screen, which then takes it from the inbox.

@@ -4,4 +4,5 @@ plugins {
     // applying it, only pins the Kotlin compiler version so it matches the Compose compiler plugin.
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.serialization) apply false
 }

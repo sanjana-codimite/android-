@@ -3,6 +3,10 @@ package com.crispstatus.app
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import com.crispstatus.app.cloud.CloudHttp
+import com.crispstatus.app.cloud.CloudSender
+import com.crispstatus.app.cloud.CloudSettingsRepo
+import com.crispstatus.app.cloud.WhatsAppCloudClient
 import com.crispstatus.app.data.OutputStore
 import com.crispstatus.app.data.SettingsRepo
 import com.crispstatus.app.domain.Limits
@@ -17,7 +21,10 @@ import com.crispstatus.app.share.WhatsAppSharer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
 /** The app's long-lived services, created once in [CrispApplication]. */
 class AppContainer(val app: Application) {
@@ -25,7 +32,12 @@ class AppContainer(val app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val settings = SettingsRepo(app, appScope)
-    val limits: StateFlow<Limits> = settings.limits
+    val cloud = CloudSettingsRepo(app, appScope)
+
+    /** Settings overrides applied; parts capped at the Cloud API's 16 MB once Cloud delivery is set up. */
+    val limits: StateFlow<Limits> = combine(settings.limits, cloud.ready) { limits, cloudReady ->
+        if (cloudReady) limits.cappedForCloud() else limits
+    }.stateIn(appScope, SharingStarted.Eagerly, settings.limits.value)
 
     val inbox = ShareInbox()
     val probe = MediaProbe(app)
@@ -40,6 +52,7 @@ class AppContainer(val app: Application) {
         photoOptimizer = PhotoOptimizer(app),
         photoToVideo = PhotoToVideo(app, runner, probe, store),
     )
+    val cloudSender = CloudSender(app, appScope, cloud) { WhatsAppCloudClient(CloudHttp.newClient()) }
 }
 
 @Composable

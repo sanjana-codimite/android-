@@ -40,6 +40,7 @@ import com.crispstatus.app.domain.Limits
 import com.crispstatus.app.domain.Preset
 import com.crispstatus.app.domain.PresetId
 import com.crispstatus.app.domain.SplitPlan
+import com.crispstatus.app.domain.StatusSpec
 import com.crispstatus.app.media.MediaInfo
 import com.crispstatus.app.ui.common.ChoiceRow
 import com.crispstatus.app.ui.common.ErrorCard
@@ -62,6 +63,7 @@ fun VideoScreen(onBack: () -> Unit, onStarted: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val estimate by vm.estimate.collectAsStateWithLifecycle()
     val limits by vm.limits.collectAsStateWithLifecycle()
+    val cloudReady by container.cloud.ready.collectAsStateWithLifecycle()
 
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(vm::load) }
     val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) }
@@ -107,7 +109,7 @@ fun VideoScreen(onBack: () -> Unit, onStarted: () -> Unit) {
                 SectionTitle("Quality")
                 PresetPicker(limits, ui.presetId, vm::setPreset)
                 Spacer(Modifier.height(16.dp))
-                estimate?.let { EstimateCard(it) }
+                estimate?.let { EstimateCard(it, cloudReady) }
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = { if (vm.optimize()) onStarted() },
@@ -228,7 +230,7 @@ private fun PresetText(preset: Preset, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun EstimateCard(estimate: VideoEstimate) {
+private fun EstimateCard(estimate: VideoEstimate, cloudReady: Boolean) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when (val plan = estimate.plan) {
@@ -243,6 +245,13 @@ private fun EstimateCard(estimate: VideoEstimate) {
                     )
                     Text("Output ${estimate.frame}, H.264, up to ${estimate.preset.maxFps} fps", style = MaterialTheme.typography.bodyMedium)
                     bitrate?.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (cloudReady) {
+                        Text(
+                            "Cloud delivery: up to ${StatusSpec.CLOUD_MAX_BYTES / 1_000_000} MB per part, so " +
+                                "${StatusSpec.CLOUD_DEFAULT_SPLIT_SECONDS} s parts look sharpest.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 is SplitPlan.TooLong -> Text("Too long for one status", color = MaterialTheme.colorScheme.error)
                 SplitPlan.Empty -> Text("Nothing selected")

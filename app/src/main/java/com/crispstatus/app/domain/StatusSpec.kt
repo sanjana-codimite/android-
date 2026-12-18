@@ -48,4 +48,17 @@ object StatusSpec {
     // "Fit 9:16" frame for videos: Status is a full-screen portrait view.
     const val STATUS_ASPECT_WIDTH = 9
     const val STATUS_ASPECT_HEIGHT = 16
+
+    // Cloud delivery (CLAUDE.md section 13). Meta's WhatsApp Cloud API media docs (checked Dec 2026):
+    // video/mp4 up to 16 MB, image/jpeg up to 5 MB. When Cloud delivery is set up, the size budget
+    // is capped at CLOUD_MAX_BYTES (the planner's SIZE_SAFETY_FACTOR still applies on top).
+    const val CLOUD_MAX_BYTES = 16_000_000L
+    const val CLOUD_MAX_IMAGE_BYTES = 5_000_000L
+
+    // At 16 MB a 30 s part gets about 4 Mbps (a 90 s part only about 1.3 Mbps): the Cloud default.
+    const val CLOUD_DEFAULT_SPLIT_SECONDS = 30
+
+    // The customer service window that a message from the owner opens (Meta's docs). The app can
+    // only estimate it: the API decides.
+    const val CLOUD_WINDOW_HOURS = 24
 }

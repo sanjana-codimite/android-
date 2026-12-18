@@ -1,5 +1,7 @@
 package com.crispstatus.app.domain
 
+import kotlin.math.min
+
 /** Values the owner can override in Settings. Null means "use the default from StatusSpec/Presets". */
 data class Overrides(
     val maxStatusSeconds: Int? = null,
@@ -25,6 +27,9 @@ data class Limits(
             .ifEmpty { listOf(maxStatusSeconds) }
 
     fun preset(id: PresetId): Preset = presets.first { it.id == id }
+
+    /** Cloud delivery is set up: no part may be bigger than the Cloud API accepts. */
+    fun cappedForCloud(): Limits = copy(sizeBudgetBytes = min(sizeBudgetBytes, StatusSpec.CLOUD_MAX_BYTES))
 
     companion object {
         fun from(overrides: Overrides): Limits = Limits(

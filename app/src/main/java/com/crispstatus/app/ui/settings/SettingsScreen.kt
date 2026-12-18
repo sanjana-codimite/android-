@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.crispstatus.app.BuildConfig
 import com.crispstatus.app.appContainer
+import com.crispstatus.app.domain.StatusSpec
 import com.crispstatus.app.ui.common.InfoRow
 import com.crispstatus.app.ui.common.ScreenScaffold
 import com.crispstatus.app.ui.common.SectionTitle
@@ -39,8 +41,9 @@ private val PRESET_FIELDS = listOf(SettingField.SHARP_BITRATE, SettingField.FAST
 private val CUSTOM_FIELDS = listOf(SettingField.CUSTOM_SHORT_SIDE, SettingField.CUSTOM_FPS, SettingField.CUSTOM_BITRATE)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenDebug: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenCloud: () -> Unit, onOpenDebug: () -> Unit) {
     val container = appContainer()
+    val cloud by container.cloud.settings.collectAsStateWithLifecycle()
     val vm = viewModel { SettingsViewModel(container.settings) }
     val texts by vm.texts.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -72,6 +75,18 @@ fun SettingsScreen(onBack: () -> Unit, onOpenDebug: () -> Unit) {
                 ) { Text("Save") }
                 OutlinedButton(onClick = { vm.reset { notify("Back to the defaults") } }) { Text("Reset to defaults") }
             }
+        }
+        if (cloud.isComplete) {
+            SectionTitle("Cloud delivery")
+            InfoRow(
+                label = "Cloud delivery",
+                value = if (cloud.ready) "On (parts up to ${StatusSpec.CLOUD_MAX_BYTES / 1_000_000} MB)" else "Saved, not tested yet",
+                onClick = onOpenCloud,
+            )
+        } else {
+            // Until it's set up, Cloud delivery is only this small link (CLAUDE.md 13).
+            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = onOpenCloud) { Text("Set up Cloud delivery (optional)") }
         }
         SectionTitle("About")
         InfoRow(

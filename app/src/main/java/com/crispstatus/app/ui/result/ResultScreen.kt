@@ -47,6 +47,7 @@ import com.crispstatus.app.job.JobState
 import com.crispstatus.app.share.ShareTarget
 import com.crispstatus.app.ui.common.ErrorCard
 import com.crispstatus.app.ui.common.ScreenScaffold
+import com.crispstatus.app.ui.common.SectionTitle
 import com.crispstatus.app.ui.common.UiError
 import com.crispstatus.app.ui.common.formatDuration
 import com.crispstatus.app.ui.common.formatMbps
@@ -54,9 +55,10 @@ import com.crispstatus.app.ui.common.formatMegabytes
 import kotlinx.coroutines.launch
 
 @Composable
-fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
+fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit, onOpenCloudSettings: () -> Unit) {
     val container = appContainer()
     val state by container.jobs.state.collectAsStateWithLifecycle()
+    val cloudReady by container.cloud.ready.collectAsStateWithLifecycle()
     val outputs = (state as? JobState.Done)?.outputs
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -127,14 +129,22 @@ fun ResultScreen(onBack: () -> Unit, onHome: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = onHome) { Text("Home") }
         } else {
+            if (cloudReady) {
+                CloudPanel(outputs, onOpenCloudSettings)
+                SectionTitle("Or share normally")
+            }
             Text(
                 "WhatsApp opens its chat list: tap My status at the top, then send. " +
                     "Don't crop, draw, add text or music there: any edit makes WhatsApp compress it again.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(12.dp))
-            Button(onClick = { shareToWhatsApp(outputs) }, modifier = Modifier.fillMaxWidth()) {
-                Text(if (outputs.size > 1) "Share all ${outputs.size} to WhatsApp" else "Share to WhatsApp")
+            val shareLabel = if (outputs.size > 1) "Share all ${outputs.size} to WhatsApp" else "Share to WhatsApp"
+            // With Cloud delivery set up, Send via Cloud is the main button.
+            if (cloudReady) {
+                OutlinedButton(onClick = { shareToWhatsApp(outputs) }, modifier = Modifier.fillMaxWidth()) { Text(shareLabel) }
+            } else {
+                Button(onClick = { shareToWhatsApp(outputs) }, modifier = Modifier.fillMaxWidth()) { Text(shareLabel) }
             }
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

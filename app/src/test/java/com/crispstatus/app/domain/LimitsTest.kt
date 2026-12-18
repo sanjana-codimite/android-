@@ -36,4 +36,11 @@ class LimitsTest {
         assertEquals(listOf(30, 60), Limits.from(Overrides(maxStatusSeconds = 60)).splitOptionsSeconds)
         assertEquals(listOf(20), Limits.from(Overrides(maxStatusSeconds = 20)).splitOptionsSeconds)
     }
+
+    @Test
+    fun `Cloud delivery caps the size budget at the Cloud API limit`() {
+        assertEquals(StatusSpec.CLOUD_MAX_BYTES, Limits().cappedForCloud().sizeBudgetBytes)
+        assertEquals(StatusSpec.CLOUD_MAX_BYTES, Limits.from(Overrides(sizeBudgetBytes = 30_000_000)).cappedForCloud().sizeBudgetBytes)
+        assertEquals(10_000_000L, Limits.from(Overrides(sizeBudgetBytes = 10_000_000)).cappedForCloud().sizeBudgetBytes)
+    }
 }
