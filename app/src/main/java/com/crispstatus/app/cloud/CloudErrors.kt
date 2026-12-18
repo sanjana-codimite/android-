@@ -29,6 +29,7 @@ object CloudErrors {
 
     fun describe(error: Throwable): CloudProblem = when (error) {
         is CloudApiException -> fromMeta(error)
+        is CloudBlockedException -> CloudProblem(error.message.orEmpty(), CloudAction.NONE)
         is CloudSetupException -> CloudProblem(error.message.orEmpty(), CloudAction.CLOUD_SETTINGS)
         is CloudLimitException -> CloudProblem(error.message.orEmpty(), CloudAction.NONE)
         is SocketTimeoutException -> CloudProblem(

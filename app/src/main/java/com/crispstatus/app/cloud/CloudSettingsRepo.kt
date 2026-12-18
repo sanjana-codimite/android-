@@ -84,9 +84,10 @@ class CloudSettingsRepo(
         AppLog.i("Cloud settings saved (token ${if (sealed != null) "replaced" else "kept"})")
     }
 
-    suspend fun markVerified() {
-        context.cloudStore.edit { it[VERIFIED] = true }
-        AppLog.i("Cloud connection tested: OK")
+    /** True once the owner confirmed the test message arrived; false when Meta blocks sending. */
+    suspend fun setVerified(verified: Boolean) {
+        context.cloudStore.edit { it[VERIFIED] = verified }
+        AppLog.i(if (verified) "Cloud delivery turned on (test message arrived)" else "Cloud delivery turned off")
     }
 
     suspend fun markActivated(atMillis: Long) {

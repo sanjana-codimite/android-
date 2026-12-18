@@ -32,6 +32,19 @@ object CloudRequests {
         encodeDefaults = true
     }
 
+    /** GET /{phone-number-id}?fields=health_status,display_phone_number (CLAUDE.md 13.4.1). */
+    fun health(config: CloudConfig): Request = Request.Builder()
+        .url(
+            GRAPH_BASE.newBuilder()
+                .addPathSegment(GRAPH_VERSION)
+                .addPathSegment(config.phoneNumberId)
+                .addEncodedQueryParameter("fields", "health_status,display_phone_number")
+                .build(),
+        )
+        .header("Authorization", "Bearer ${config.token}")
+        .get()
+        .build()
+
     /** POST /{phone-number-id}/media, multipart: messaging_product, type, file. */
     fun upload(config: CloudConfig, file: File, mimeType: String, onProgress: (Float) -> Unit): Request {
         val body = MultipartBody.Builder()

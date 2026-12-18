@@ -17,6 +17,9 @@ import kotlin.coroutines.resumeWithException
  */
 class WhatsAppCloudClient(private val http: OkHttpClient) {
 
+    /** Meta's health check: can this number send messages right now, and if not, why. */
+    suspend fun health(config: CloudConfig): CloudHealth = CloudHealth.parse(call(CloudRequests.health(config)))
+
     /** Uploads [file] and returns Meta's media ID. [onProgress] gets 0..1 while the file uploads. */
     suspend fun uploadMedia(config: CloudConfig, file: File, mimeType: String, onProgress: (Float) -> Unit): String =
         CloudResponses.mediaId(call(CloudRequests.upload(config, file, mimeType, onProgress)))

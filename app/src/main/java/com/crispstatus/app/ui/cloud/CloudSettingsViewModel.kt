@@ -6,6 +6,7 @@ import com.crispstatus.app.AppContainer
 import com.crispstatus.app.cloud.CloudErrors
 import com.crispstatus.app.cloud.CloudProblem
 import com.crispstatus.app.cloud.CloudSettings
+import com.crispstatus.app.cloud.CloudTestOutcome
 import com.crispstatus.app.diag.AppLog
 import com.crispstatus.app.diag.CrashReporter
 import kotlinx.coroutines.CancellationException
@@ -18,7 +19,16 @@ import kotlinx.coroutines.launch
 sealed interface CloudTestState {
     data object Idle : CloudTestState
     data object Running : CloudTestState
-    data object Passed : CloudTestState
+
+    /** Meta's health check blocks sending; [problems] is Meta's own text. Nothing was sent. */
+    data class Blocked(val problems: String, val details: String) : CloudTestState
+
+    /** Meta accepted the test message; waiting for the owner to confirm it arrived. */
+    data class Accepted(val limits: String?) : CloudTestState
+
+    /** The owner confirmed: Cloud delivery is on. */
+    data object Confirmed : CloudTestState
+
     data class Failed(val problem: CloudProblem, val details: String) : CloudTestState
 }
 
@@ -49,21 +59,34 @@ class CloudSettingsViewModel(private val container: AppContainer) : ViewModel() 
         }
     }
 
-    /** Saves, then sends "Crisp Status connected" to the owner's number. */
+    /** Saves, asks Meta's health check, then sends "Crisp Status connected" unless sending is blocked. */
     fun testConnection() {
         val values = values() ?: return
         _test.value = CloudTestState.Running
         viewModelScope.launch {
             _test.value = try {
                 persist(values)
-                container.cloudSender.testConnection()
-                CloudTestState.Passed
+                when (val outcome = container.cloudSender.testConnection()) {
+                    is CloudTestOutcome.Blocked -> CloudTestState.Blocked(
+                        problems = outcome.health.problems(),
+                        details = CrashReporter.errorReport(container.app, "Cloud health check\n${outcome.health.summary()}", null),
+                    )
+                    is CloudTestOutcome.Accepted -> CloudTestState.Accepted(outcome.health.problems().ifEmpty { null })
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 AppLog.e("Cloud test connection failed", e)
                 CloudTestState.Failed(CloudErrors.describe(e), CrashReporter.errorReport(container.app, "Test connection", e))
             }
+        }
+    }
+
+    /** "Yes, it arrived": only now does Cloud delivery turn on (CLAUDE.md 13.4.1). */
+    fun confirmArrived() {
+        viewModelScope.launch {
+            container.cloudSender.confirmArrived()
+            _test.value = CloudTestState.Confirmed
         }
     }
 

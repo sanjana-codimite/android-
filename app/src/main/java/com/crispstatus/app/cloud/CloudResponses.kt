@@ -58,7 +58,7 @@ object CloudResponses {
         )
     }
 
-    private fun <T> decode(body: String, serializer: kotlinx.serialization.KSerializer<T>): T = try {
+    internal fun <T> decode(body: String, serializer: kotlinx.serialization.KSerializer<T>): T = try {
         CloudRequests.json.decodeFromString(serializer, body)
     } catch (_: SerializationException) {
         throw unreadable(200, body)

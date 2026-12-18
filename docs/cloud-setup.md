@@ -7,7 +7,9 @@ With it, the app sends the optimized video to **your own WhatsApp** through Meta
 **WhatsApp Cloud API**, from a free test number. The WhatsApp app on your phone then doesn't compress
 it again. You forward the received video to My status.
 
-You do the setup once, on a computer or phone browser. It takes about 20 minutes.
+You do the setup once, on a computer or phone browser. The Meta app part takes about 20 minutes,
+but Meta also has business requirements (step 5) that can take days, and it may not allow a purely
+personal setup at all. Until it works, normal sharing and the Quality lab are the way to go.
 
 > **Don't register the test number yourself.** Meta registers test numbers automatically. Calling
 > the `/register` endpoint, or setting a two-step verification PIN on the test number, can lock the
@@ -50,21 +52,42 @@ you need a permanent one:
    `whatsapp_business_messaging` and `whatsapp_business_management` → **Generate**.
 4. Copy the token. Meta shows it only once.
 
-## 5. Enter it in the app
+## 5. Meet Meta's business requirements
+
+Found during real setup (Dec 2026): Meta's health check blocked sending, even from the test number,
+until the business portfolio had all of these:
+
+1. **A complete business profile:** Legal name, Country and Website. In
+   [business.facebook.com](https://business.facebook.com) → **Settings → Business info**.
+2. **Business verification:** Business settings → **Security Center → Start verification**. Meta
+   asks for documents that prove the business exists and can take several days.
+3. **A valid payment method on the WhatsApp account:** WhatsApp Manager → **Payment methods** (or
+   **Billing**). Add a card even if you expect to stay within the free messages.
+
+The app's **Test connection** asks Meta's health check first and shows Meta's exact text for each
+missing item, so you can see what's still blocking.
+
+## 6. Enter it in the app
 
 1. In Crisp Status: **Settings → Set up Cloud delivery (optional)**.
 2. Fill in **Phone number ID**, **Access token**, **Status number** (the test number) and **Your
    WhatsApp number**, both numbers with `+` and the country code. Tap **Save**.
 3. Tap **Activate**. WhatsApp opens the chat with your Status number with `Start` typed in. Send it.
    This opens a 24-hour window in which the test number may send to you.
-4. Go back to the app and tap **Test connection**. The message "Crisp Status connected" arrives in
-   that chat. Cloud delivery is now on.
+4. Go back to the app and tap **Test connection**. The app first asks Meta's health check:
+   - **Blocked:** the app lists every blocked item in Meta's words (see step 5). No test message is
+     sent and Cloud delivery stays off. Fix the items and test again.
+   - **Available** (or limited): the app sends "Crisp Status connected" and shows *Request accepted
+     by Meta. Check WhatsApp.* Meta accepting a message doesn't prove it arrives.
+5. When the message arrives in the chat, tap **Yes, it arrived**. Only then does Cloud delivery turn
+   on. Nothing within a minute? Tap **Activate**, send the message, and test again.
 
 ## Using it
 
 1. Optimize a video as usual. With Cloud delivery on, the Video screen starts in **Split into parts
    → 30 s**, because each part may be at most 16 MB and 30 s parts get the most bitrate.
-2. On the Result screen, tap **Send via Cloud**. The parts upload and arrive in the chat in order.
+2. On the Result screen, tap **Send via Cloud**. The app checks Meta's health status (at most every
+   10 minutes), then the parts upload and arrive in the chat in order.
 3. Tap **Open chat**, long-press the video (for several parts, tap the others too, in order) →
    **Forward → My status**.
 4. Don't crop, trim, draw or add music in WhatsApp before posting. Any edit compresses it again.
@@ -83,7 +106,8 @@ can accept a message and still fail to deliver it later, and without a webhook t
 
 ## Costs and limits (checked Dec 2026, may change)
 
-- The test number is free and needs no payment method.
+- The test number itself is free, but Meta blocked sending until the business requirements in
+  step 5 were met, including a payment method on the WhatsApp account.
 - Messages the test number sends inside the 24-hour window are "service" messages. Since 1 Oct 2026
   Meta gives 1,000 free per business number per month, then charges per message. Personal use stays
   far below that.
@@ -106,4 +130,5 @@ message doesn't help.
 | 133010 | The number isn't registered on the Cloud API | Check the test number on API Setup. Don't call `/register` on a test number |
 | 10 or 200 | The token lacks permissions | Make a token with `whatsapp_business_messaging` (step 4) |
 | 100 / 33 | Meta can't find the Phone number ID | Copy it again from API Setup (step 2) |
+| "Meta is blocking sending" | The health check found blocked items | Fix each item the app lists (step 5), then test again |
 | Others | Usually a media or format problem | The app shows Meta's own message |

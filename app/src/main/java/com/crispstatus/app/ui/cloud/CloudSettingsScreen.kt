@@ -55,8 +55,11 @@ private val SETUP_STEPS = listOf(
     "Create a permanent access token: Business settings → System users → add a system user → assign " +
         "the app → generate a token with whatsapp_business_messaging and whatsapp_business_management. " +
         "(The temporary token on API Setup expires after about 24 hours.)",
+    "Meta blocks sending until the business portfolio is complete: in Business settings, fill in the " +
+        "business info (legal name, country, website), start business verification, and add a payment " +
+        "method to the WhatsApp account. Test connection shows which of these Meta still wants.",
     "Fill in the fields above and tap Save. Tap Activate and send the message in WhatsApp, then come " +
-        "back and tap Test connection.",
+        "back and tap Test connection. When the test message arrives, tap \"Yes, it arrived\".",
 )
 
 @Composable
@@ -108,7 +111,7 @@ fun CloudSettingsScreen(onBack: () -> Unit) {
                     enabled = vm.canSave() && test != CloudTestState.Running,
                 ) { Text("Test connection") }
             }
-            TestResult(test, onActivate = activate)
+            TestResult(test, onActivate = activate, onArrived = vm::confirmArrived)
         }
 
         SectionTitle("24-hour window")
@@ -155,8 +158,8 @@ fun CloudSettingsScreen(onBack: () -> Unit) {
 }
 
 private fun statusText(settings: CloudSettings): String = when {
-    settings.ready -> "Connected: Send via Cloud shows on the Result screen"
-    settings.isComplete -> "Saved. Tap Test connection to turn it on."
+    settings.ready -> "On: Send via Cloud shows on the Result screen"
+    settings.isComplete -> "Saved. Tap Test connection, then confirm that the test message arrived."
     else -> "Not set up. Normal sharing works as usual."
 }
 
@@ -229,21 +232,45 @@ private fun TokenField(text: String, hasSavedToken: Boolean, onEdit: (CloudField
 }
 
 @Composable
-private fun TestResult(test: CloudTestState, onActivate: () -> Unit) {
+private fun TestResult(test: CloudTestState, onActivate: () -> Unit, onArrived: () -> Unit) {
+    val spaced = Modifier.padding(top = 12.dp)
     when (test) {
         CloudTestState.Idle -> Unit
-        CloudTestState.Running -> Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CloudTestState.Running -> Row(spaced, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CircularProgressIndicator(Modifier.size(24.dp))
-            Text("Sending a test message…")
+            Text("Checking with Meta, then sending a test message…")
         }
-        CloudTestState.Passed -> Text(
-            "Connected. \"Crisp Status connected\" should arrive in your chat with the Status number.",
+        is CloudTestState.Blocked -> Column(spaced, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ErrorCard(UiError("Meta is blocking sending.\n\n${test.problems}", test.details))
+            Text(
+                "No test message was sent and Cloud delivery stays off. Fix these in Meta Business settings " +
+                    "(see docs/cloud-setup.md), then test again. Normal sharing still works.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        is CloudTestState.Accepted -> Card(spaced.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Request accepted by Meta. Check WhatsApp. Nothing within 1 minute? Tap Activate and test again.",
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                test.limits?.let {
+                    Text("Meta limits this number:\n$it", style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onArrived) { Text("Yes, it arrived") }
+                    OutlinedButton(onClick = onActivate) { Text("Activate") }
+                }
+            }
+        }
+        CloudTestState.Confirmed -> Text(
+            "Cloud delivery is on. Send via Cloud now shows on the Result screen.",
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = spaced,
         )
         is CloudTestState.Failed -> ErrorCard(
             UiError(test.problem.message, test.details),
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = spaced,
             extraAction = if (test.problem.action == CloudAction.OPEN_CHAT) {
                 { OutlinedButton(onClick = onActivate) { Text("Open chat") } }
             } else {

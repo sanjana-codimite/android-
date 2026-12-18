@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** Where "Send via Cloud" is. [files] says which result it belongs to. */
 sealed interface CloudSendState {
@@ -24,8 +25,17 @@ sealed interface CloudSendState {
         override val files: List<File> = emptyList()
     }
 
-    /** Working on item [index] of [count]; [fraction] is that item's progress (upload, then send). */
-    data class Sending(override val files: List<File>, val index: Int, val count: Int, val fraction: Float) : CloudSendState {
+    /**
+     * Working on item [index] of [count]; [fraction] is that item's progress (upload, then send).
+     * [checking]: asking Meta's health check first.
+     */
+    data class Sending(
+        override val files: List<File>,
+        val index: Int,
+        val count: Int,
+        val fraction: Float,
+        val checking: Boolean = false,
+    ) : CloudSendState {
         val overall: Float get() = ((index + fraction) / count).coerceIn(0f, 1f)
     }
 
@@ -38,6 +48,15 @@ sealed interface CloudSendState {
         val problem: CloudProblem,
         val details: String,
     ) : CloudSendState
+}
+
+/** What Test connection found (CLAUDE.md 13.4.1). */
+sealed interface CloudTestOutcome {
+    /** Meta blocks sending: no test message was sent. */
+    data class Blocked(val health: CloudHealth) : CloudTestOutcome
+
+    /** Meta accepted the test message. That doesn't prove it arrives: the owner confirms. */
+    data class Accepted(val health: CloudHealth) : CloudTestOutcome
 }
 
 /**
@@ -63,12 +82,15 @@ class CloudSender(
     fun send(items: List<OutputItem>, from: Int = 0) {
         job?.cancel()
         val files = items.map { it.file }
-        _state.value = CloudSendState.Sending(files, from, items.size, 0f)
+        _state.value = CloudSendState.Sending(files, from, items.size, 0f, checking = true)
         job = scope.launch {
             var index = from
             try {
                 items.forEach(::checkSize)
                 val config = settings.config()
+                val health = health(config, maxAgeMillis = HEALTH_CACHE_MS)
+                if (health.blocked) throw CloudBlockedException(health)
+                progress(files, index, 0f)
                 while (index < items.size) {
                     val item = items[index]
                     val current = index
@@ -103,17 +125,47 @@ class CloudSender(
         AppLog.i("Cloud: sending cancelled")
     }
 
-    /** Sends the test text message. Throws when it fails; marks Cloud delivery as working when it works. */
-    suspend fun testConnection() {
+    /**
+     * Asks Meta's health check, then sends the test text message unless sending is blocked. Throws
+     * when a request fails. Never turns Cloud delivery on: the owner confirms the message arrived.
+     */
+    suspend fun testConnection(): CloudTestOutcome {
         val config = settings.config()
+        val health = health(config, maxAgeMillis = 0)
+        if (health.blocked) {
+            settings.setVerified(false)
+            return CloudTestOutcome.Blocked(health)
+        }
         AppLog.i("Cloud: test message to ${PhoneNumbers.mask(config.ownerNumber)}")
         client.sendText(config, TEST_MESSAGE)
-        settings.markVerified()
+        return CloudTestOutcome.Accepted(health)
     }
+
+    /** The owner saw the test message arrive: Cloud delivery turns on. */
+    suspend fun confirmArrived() = settings.setVerified(true)
+
+    private var cachedHealth: CachedHealth? = null
+
+    /** Meta's health check, reused for [maxAgeMillis] for the same number. Main thread only. */
+    private suspend fun health(config: CloudConfig, maxAgeMillis: Long): CloudHealth {
+        val now = System.currentTimeMillis()
+        cachedHealth?.takeIf { it.phoneNumberId == config.phoneNumberId && now - it.atMillis < maxAgeMillis }
+            ?.let { return it.health }
+        val health = client.health(config)
+        AppLog.i("Cloud: health check ${health.status}")
+        cachedHealth = CachedHealth(config.phoneNumberId, now, health)
+        return health
+    }
+
+    private class CachedHealth(val phoneNumberId: String, val atMillis: Long, val health: CloudHealth)
 
     /** Thread-safe: upload progress arrives on OkHttp's threads, maybe after a cancel. */
     private fun progress(files: List<File>, index: Int, fraction: Float) = _state.update { state ->
-        if (state is CloudSendState.Sending && state.files == files) state.copy(index = index, fraction = fraction) else state
+        if (state is CloudSendState.Sending && state.files == files) {
+            state.copy(index = index, fraction = fraction, checking = false)
+        } else {
+            state
+        }
     }
 
     private fun checkSize(item: OutputItem) {
@@ -133,5 +185,7 @@ class CloudSender(
 
         // Most of an item's time is the upload; the send request is quick.
         const val UPLOAD_SHARE = 0.95f
+
+        val HEALTH_CACHE_MS = TimeUnit.MINUTES.toMillis(StatusSpec.CLOUD_HEALTH_CACHE_MINUTES.toLong())
     }
 }

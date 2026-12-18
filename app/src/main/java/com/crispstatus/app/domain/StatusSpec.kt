@@ -61,4 +61,7 @@ object StatusSpec {
     // The customer service window that a message from the owner opens (Meta's docs). The app can
     // only estimate it: the API decides.
     const val CLOUD_WINDOW_HOURS = 24
+
+    // Meta's health check runs before every Send via Cloud; its answer is reused this long (CLAUDE.md 13.4.1).
+    const val CLOUD_HEALTH_CACHE_MINUTES = 10
 }

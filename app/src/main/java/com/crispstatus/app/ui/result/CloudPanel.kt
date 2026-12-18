@@ -74,7 +74,11 @@ fun CloudPanel(outputs: List<OutputItem>, onOpenCloudSettings: () -> Unit) {
                     val percent = (state.overall * 100).roundToInt()
                     val item = outputs.getOrNull(state.index)
                     Text(
-                        if (count > 1 && item != null) "Sending ${item.label} (${state.index + 1} of $count) · $percent%" else "Sending · $percent%",
+                        when {
+                            state.checking -> "Checking with Meta…"
+                            count > 1 && item != null -> "Sending ${item.label} (${state.index + 1} of $count) · $percent%"
+                            else -> "Sending · $percent%"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     TextButton(onClick = sender::cancel) { Text("Cancel") }

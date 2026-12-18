@@ -366,6 +366,27 @@ the owner which Release number to install and what to test on the phone. Unit te
 
 ---
 
+**Phase 8: Quality lab (for normal sharing, because Cloud delivery is blocked by Meta requirements)**
+Goal: find out whether some settings make WhatsApp's phone app skip or lighten its re-encode, and make
+the source as easy to compress as possible.
+- [ ] **Ladder export:** from one picked clip, create variants named by setting (`L1_720p_1000k.mp4`, ...):
+      720×1280 (or 1280×720), 30 fps, H.264 **Main** profile, **no B-frames**, AAC-LC 44.1 kHz stereo 128 kbps,
+      fast start, video bitrates 800k / 1000k / 1500k / 2000k / 2500k / 3500k. Also a 30 s and a 60 s version
+      of the 1500k variant. The settings are editable in Settings → Quality lab.
+- [ ] **Compare sent copy:** after the owner shares a variant to WhatsApp (chat in HD, or status), the
+      **Inspector** opens WhatsApp's compressed copy through the system file picker (SAF; usually under
+      `Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/Sent`). It shows input and output side by
+      side: resolution, fps, video bitrate, size, codec and profile, and whether the output is the **same
+      file** (same size and bitrate, which means no re-encode). If that folder can't be opened, explain
+      that and allow picking the file manually.
+- [ ] **Results table** saved on the device and exportable as text, so the owner can paste it to Claude.
+      The winning setting can become the default preset with one tap ("Use these settings").
+- [ ] **Pre-processing options** (off by default, then A/B tested in the lab): light **denoise** (Media3 GL
+      effect: a small temporal or spatial filter; keep it fast), frame rate 24/25/30, exact 720×1280 output
+      with no further scaling, and "Split 30 s" as default.
+- [ ] Tips screen: add filming advice (good light, steady camera, close-ups, avoid fine textures and
+      fast pans, large text only).
+
 ## 11. Installing on the phone (tell the owner this)
 
 1. On the phone, open the repo's **Releases** page in the GitHub app or a signed-in browser
@@ -463,6 +484,21 @@ Graph API version: put it in one constant (`GRAPH_VERSION`); use the current ver
      then try again."
    - Media/format errors → show Meta's error message as it is.
 
+### 13.4.1 Health check (Test connection must not say "connected" too early)
+A send request can return a `wamid` even when the message is never delivered (account locked, window
+closed). So **Test connection** must:
+1. Call `GET https://graph.facebook.com/{ver}/{phoneNumberId}?fields=health_status,display_phone_number`.
+2. Read `health_status.can_send_message` (`AVAILABLE` / `LIMITED` / `BLOCKED`) and each entry in
+   `health_status.entities` (PHONE_NUMBER, WABA, BUSINESS, APP), with its `errors` (code, description,
+   possible solution).
+3. If **BLOCKED**: show "Meta is blocking sending" and list each blocked entity with Meta's error text,
+   plus a **Copy details** button. Do not send a test message and do not show the Cloud button.
+4. If AVAILABLE or LIMITED: send the text test message, then show **"Request accepted by Meta. Check
+   WhatsApp. Nothing within 1 minute? Tap Activate and test again."** Never show the word "connected"
+   based only on a `wamid`.
+5. The owner confirms with a **"Yes, it arrived"** button. Cloud mode turns on only after this.
+Run the same health check (cached for 10 minutes) before every **Send via Cloud**.
+
 ### 13.5 UI
 - **Activate** button (Result screen and Cloud settings): opens
   `https://wa.me/<testNumber>?text=Start` so the owner sends one message and opens the 24 h window.
@@ -472,7 +508,11 @@ Graph API version: put it in one constant (`GRAPH_VERSION`); use the current ver
   **Open chat** button. Tell the user not to edit the video in WhatsApp before posting.
 
 ### 13.6 Costs and limits (tell the owner; numbers checked Dec 2026, may change)
-- The test number needs no payment method. Replies inside the 24 h window are "service" messages:
+- **Found during real setup (Dec 2026):** Meta's health check blocked sending until the business
+  portfolio had (a) a complete profile (Legal name, Country, Website), (b) business verification, and
+  (c) a valid payment method on the WhatsApp account. The setup doc must list these, and the app's
+  health check (13.4.1) must show Meta's exact error text for each one.
+- Replies inside the 24 h window are "service" messages:
   since 1 Oct 2026 Meta gives 1,000 free per business number per month, then charges per message.
   Personal use stays far below that.
 - The allowed-recipient list (max 5) applies while the app is in development mode. That's fine for
@@ -480,6 +520,7 @@ Graph API version: put it in one constant (`GRAPH_VERSION`); use the current ver
 
 **Phase 7: Cloud delivery**
 - [ ] With no Cloud settings, the app looks and works exactly like Phase 6 (no Cloud button, no errors)
+- [ ] Test connection uses the health check (13.4.1); a BLOCKED account shows Meta's reason, not "connected"
 - [ ] Cloud settings screen with encrypted token storage and a **Test connection** button (sends a
       text message "Crisp Status connected" to the owner's number)
 - [ ] Encoder uses Main/Baseline profile, no B-frames, fast start; outputs ≤ 16 MB
