@@ -20,6 +20,13 @@ Signing: see [signing/README.md](signing/README.md). Run the *Init signing keyst
    Later builds install over the old one (same signing key).
 4. If something breaks, use **Copy report** in the app and paste it to Claude.
 
+## Quality lab
+
+Home → **Quality lab** exports one clip at several bitrates and settings. Share each file to
+WhatsApp, then **Compare** opens WhatsApp's copy in the Inspector and shows whether WhatsApp
+re-encoded it. **Copy results** gives a text table to paste to Claude; **Use these settings** makes
+the winner the default for new videos.
+
 ## Cloud delivery (optional)
 
 Sends the optimized files to your own WhatsApp through Meta's official WhatsApp Cloud API, so the

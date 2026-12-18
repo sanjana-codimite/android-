@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
  * Media3 1.11's DefaultEncoderFactory ignores a requested H.264 profile and always picks High
  * (see its setRequestedVideoEncoderSettings docs), so the video encoder is configured here. When no
  * encoder takes Main or Baseline at this size, Media3's own choice is used (High profile, still
- * without B-frames), so encoding never fails because of this class. Audio is Media3's default AAC.
+ * without B-frames), so encoding never fails because of this class. Audio is AAC-LC.
  */
 @OptIn(UnstableApi::class)
 class StatusEncoderFactory(
@@ -48,7 +48,10 @@ class StatusEncoderFactory(
         .setEnableFallback(true)
         .apply {
             if (audioBps != null) {
-                setRequestedAudioEncoderSettings(AudioEncoderSettings.Builder().setBitrate(audioBps).build())
+                // AAC-LC: the AAC profile every player handles and the one WhatsApp sends itself.
+                setRequestedAudioEncoderSettings(
+                    AudioEncoderSettings.Builder().setBitrate(audioBps).setProfile(CodecProfileLevel.AACObjectLC).build(),
+                )
             }
         }
         .build()

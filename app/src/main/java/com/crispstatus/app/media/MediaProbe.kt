@@ -11,9 +11,11 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.exifinterface.media.ExifInterface
+import com.crispstatus.app.domain.FileStats
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.security.MessageDigest
 import kotlin.math.max
 
 enum class MediaKind { VIDEO, IMAGE }
@@ -40,6 +42,8 @@ data class MediaInfo(
     val videoProfile: String? = null,
     /** MP4 index before the media data. Null when unknown or not an MP4. */
     val fastStart: Boolean? = null,
+    val audioChannels: Int? = null,
+    val audioSampleRateHz: Int? = null,
 ) {
     val displayWidth: Int get() = if (rotationDegrees % 180 == 0) width else height
     val displayHeight: Int get() = if (rotationDegrees % 180 == 0) height else width
@@ -47,6 +51,7 @@ data class MediaInfo(
 }
 
 private const val CSD_0 = "csd-0"
+private const val HASH_BUFFER_BYTES = 64 * 1024
 private val MP4_CONTAINERS = setOf("video/mp4", "video/quicktime", "video/3gpp")
 
 class UnsupportedMediaException(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -122,7 +127,43 @@ class MediaProbe(private val context: Context) {
                 codec == MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION,
             videoProfile = if (codec == MediaFormat.MIMETYPE_VIDEO_AVC) h264Profile(video) else null,
             fastStart = if (container in MP4_CONTAINERS) readFastStart(uri) else null,
+            audioChannels = audioFormat?.numberOrNull(MediaFormat.KEY_CHANNEL_COUNT)?.toInt(),
+            audioSampleRateHz = audioFormat?.numberOrNull(MediaFormat.KEY_SAMPLE_RATE)?.toInt(),
         )
+    }
+
+    /** The probe ([probed] if already done) plus a SHA-256 of the whole file, for the lab's "same file" check. */
+    suspend fun fileStats(uri: Uri, probed: MediaInfo? = null): FileStats {
+        val info = probed ?: probe(uri)
+        val hash = withContext(Dispatchers.IO) { sha256(uri) }
+        return FileStats(
+            name = info.displayName,
+            sizeBytes = info.sizeBytes ?: 0,
+            width = info.displayWidth,
+            height = info.displayHeight,
+            fps = info.fps,
+            videoBitrateBps = info.videoBitrateBps,
+            audioBitrateBps = info.audioBitrateBps,
+            durationMs = info.durationMs,
+            codec = info.codecMime,
+            profile = info.videoProfile,
+            sha256 = hash,
+        )
+    }
+
+    private fun sha256(uri: Uri): String? = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        resolver.openInputStream(uri)?.use { input ->
+            val buffer = ByteArray(HASH_BUFFER_BYTES)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun h264Profile(format: MediaFormat): String? {

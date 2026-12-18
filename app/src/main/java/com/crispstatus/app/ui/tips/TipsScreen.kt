@@ -18,6 +18,12 @@ private val TIPS = listOf(
     "Photos look sharpest using Photo as video (Still video).",
     "Optional trick: send the optimized file to your own chat in HD, then forward it to My status. " +
         "(Unofficial; results vary.)",
+    // Filming advice (CLAUDE.md Phase 8): what survives WhatsApp's re-encode best.
+    "Film in good light: daylight or a bright room. In the dark, the camera adds grain that turns into blotches.",
+    "Keep the camera steady: hold it with both hands or lean on something. Shaky video costs bits on every frame.",
+    "Get close to what you film. Big, simple shapes stay sharp; small things far away turn to mush.",
+    "Avoid fine textures (grass, gravel, thin stripes, rippling water) and fast pans. They lose the most detail.",
+    "If you add text, make it large. Small text becomes unreadable on Status.",
 )
 
 @Composable

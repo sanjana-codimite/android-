@@ -30,3 +30,12 @@ Crisp Status build:
 ## Conclusion
 
 Which method looks best, and should any default change (preset bitrate, size budget, part length)?
+
+## Quality lab results
+
+For normal sharing (Phase 8): Home → **Quality lab** → export the ladder, share each file, tap
+**Compare** for each and pick WhatsApp's copy. Then tap **Copy results** and paste the table here.
+
+```
+(paste the Quality lab results here)
+```

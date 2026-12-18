@@ -46,6 +46,7 @@ data class VideoUiState(
     val segmentSeconds: Int = StatusSpec.SPLIT_OPTIONS_SECONDS.first(),
     val frameMode: FrameMode = FrameMode.KEEP_SHAPE,
     val presetId: PresetId = PresetId.SHARP,
+    val denoise: Boolean = false,
 )
 
 /** The live "N part(s) · ~X MB each · Y Mbps" estimate. [bitrate] is for the longest part. */
@@ -58,15 +59,7 @@ data class VideoEstimate(
 )
 
 class VideoViewModel(private val container: AppContainer) : ViewModel() {
-    // Cloud delivery caps parts at 16 MB, so Split 30 s is the sharpest default (CLAUDE.md 13.3).
-    // Full length stays one tap away.
-    private val _ui = MutableStateFlow(
-        if (container.cloud.ready.value) {
-            VideoUiState(split = true, segmentSeconds = StatusSpec.CLOUD_DEFAULT_SPLIT_SECONDS)
-        } else {
-            VideoUiState()
-        },
-    )
+    private val _ui = MutableStateFlow(initialState())
     val ui: StateFlow<VideoUiState> = _ui.asStateFlow()
     val limits: StateFlow<Limits> = container.limits
 
@@ -74,7 +67,17 @@ class VideoViewModel(private val container: AppContainer) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun load(uri: Uri) {
-        _ui.update { VideoUiState(uri = uri, loading = true, split = it.split, frameMode = it.frameMode, presetId = it.presetId) }
+        _ui.update {
+            VideoUiState(
+                uri = uri,
+                loading = true,
+                split = it.split,
+                segmentSeconds = it.segmentSeconds,
+                frameMode = it.frameMode,
+                presetId = it.presetId,
+                denoise = it.denoise,
+            )
+        }
         viewModelScope.launch {
             try {
                 val info = container.probe.probe(uri)
@@ -112,6 +115,8 @@ class VideoViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setPreset(id: PresetId) = _ui.update { it.copy(presetId = id) }
 
+    fun setDenoise(denoise: Boolean) = _ui.update { it.copy(denoise = denoise) }
+
     /** Starts optimizing. Returns false when the current choices can't be optimized. */
     fun optimize(): Boolean {
         val state = _ui.value
@@ -119,11 +124,26 @@ class VideoViewModel(private val container: AppContainer) : ViewModel() {
         val info = state.info ?: return false
         val estimate = estimate.value ?: return false
         val parts = (estimate.plan as? SplitPlan.Parts)?.parts ?: return false
-        AppLog.i("Optimize: ${parts.size} part(s), ${estimate.preset.label}, ${state.frameMode}")
+        AppLog.i("Optimize: ${parts.size} part(s), ${estimate.preset.label}, ${state.frameMode}, denoise ${state.denoise}")
         container.jobs.start(
-            JobRequest.Video(VideoRequest(uri, info, parts, estimate.preset, state.frameMode, limits.value)),
+            JobRequest.Video(VideoRequest(uri, info, parts, estimate.preset, state.frameMode, limits.value, state.denoise)),
         )
         return true
+    }
+
+    /**
+     * The saved defaults (Settings, or "Use these settings" in the Quality lab). Cloud delivery caps
+     * parts at 16 MB, so it also starts in Split 30 s, the sharpest choice (CLAUDE.md 13.3).
+     */
+    private fun initialState(): VideoUiState {
+        val defaults = container.settings.videoDefaults.value
+        return VideoUiState(
+            split = defaults.split30 || container.cloud.ready.value,
+            segmentSeconds = StatusSpec.CLOUD_DEFAULT_SPLIT_SECONDS,
+            frameMode = defaults.frameMode,
+            presetId = defaults.presetId,
+            denoise = defaults.denoise,
+        )
     }
 
     private fun estimateFor(state: VideoUiState, limits: Limits): VideoEstimate? {

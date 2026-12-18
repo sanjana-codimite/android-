@@ -43,6 +43,8 @@ import com.crispstatus.app.domain.SplitPlan
 import com.crispstatus.app.domain.StatusSpec
 import com.crispstatus.app.media.MediaInfo
 import com.crispstatus.app.ui.common.ChoiceRow
+import com.crispstatus.app.ui.common.PresetPicker
+import com.crispstatus.app.ui.common.SwitchRow
 import com.crispstatus.app.ui.common.ErrorCard
 import com.crispstatus.app.ui.common.ScreenScaffold
 import com.crispstatus.app.ui.common.SectionTitle
@@ -102,12 +104,18 @@ fun VideoScreen(onBack: () -> Unit, onStarted: () -> Unit) {
                 ModeSection(ui, limits, vm)
                 SectionTitle("Frame")
                 ChoiceRow(
-                    options = listOf(FrameMode.KEEP_SHAPE to "Keep shape", FrameMode.FIT_9_16 to "Fit 9:16"),
+                    options = FrameMode.entries.map { it to it.label },
                     selected = ui.frameMode,
                     onSelect = vm::setFrameMode,
                 )
                 SectionTitle("Quality")
                 PresetPicker(limits, ui.presetId, vm::setPreset)
+                SwitchRow(
+                    label = "Light denoise",
+                    detail = "Smooths camera grain a little before encoding. Try it on dark or grainy videos.",
+                    checked = ui.denoise,
+                    onChange = vm::setDenoise,
+                )
                 Spacer(Modifier.height(16.dp))
                 estimate?.let { EstimateCard(it, cloudReady) }
                 Spacer(Modifier.height(16.dp))
@@ -196,38 +204,7 @@ private fun ModeSection(ui: VideoUiState, limits: Limits, vm: VideoViewModel) {
     }
 }
 
-@Composable
-private fun PresetPicker(limits: Limits, selected: PresetId, onSelect: (PresetId) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    val current = limits.preset(selected)
-    Box {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            PresetText(current, Modifier.fillMaxWidth())
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            limits.presets.forEach { preset ->
-                DropdownMenuItem(
-                    text = { PresetText(preset) },
-                    onClick = {
-                        onSelect(preset.id)
-                        open = false
-                    },
-                )
-            }
-        }
-    }
-}
 
-@Composable
-private fun PresetText(preset: Preset, modifier: Modifier = Modifier) {
-    Column(modifier.padding(vertical = 4.dp)) {
-        Text(preset.label, style = MaterialTheme.typography.titleSmall)
-        Text(
-            "${preset.shortSidePx}p, up to ${formatMbps(preset.maxVideoBps)}, ${preset.maxFps} fps. ${preset.note}",
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
 
 @Composable
 private fun EstimateCard(estimate: VideoEstimate, cloudReady: Boolean) {

@@ -1,16 +1,21 @@
 package com.crispstatus.app
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.crispstatus.app.ui.cloud.CloudSettingsScreen
 import com.crispstatus.app.ui.common.CrashReportDialog
 import com.crispstatus.app.ui.home.HomeScreen
 import com.crispstatus.app.ui.inspector.InspectorScreen
+import com.crispstatus.app.ui.lab.LabScreen
+import com.crispstatus.app.ui.lab.LabSettingsScreen
 import com.crispstatus.app.ui.photo.PhotoScreen
 import com.crispstatus.app.ui.progress.ProgressScreen
 import com.crispstatus.app.ui.result.ResultScreen
@@ -30,6 +35,10 @@ private object Routes {
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
     const val CLOUD = "cloud"
+    const val LAB = "lab"
+    const val LAB_SETTINGS = "labSettings"
+    const val LAB_ROW_ARG = "labRow"
+    const val INSPECTOR_FOR_LAB_ROW = "$INSPECTOR?$LAB_ROW_ARG={$LAB_ROW_ARG}"
 }
 
 @Composable
@@ -44,6 +53,7 @@ fun CrispApp() {
                 onOpenVideo = { nav.navigate(Routes.VIDEO) },
                 onOpenPhoto = { nav.navigate(Routes.PHOTO) },
                 onOpenInspector = { nav.navigate(Routes.INSPECTOR) },
+                onOpenLab = { nav.navigate(Routes.LAB) },
                 onOpenTips = { nav.navigate(Routes.TIPS) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
             )
@@ -65,11 +75,32 @@ fun CrispApp() {
         composable(Routes.RESULT) {
             ResultScreen(onBack = back, onHome = home, onOpenCloudSettings = { nav.navigate(Routes.CLOUD) })
         }
-        composable(Routes.INSPECTOR) { InspectorScreen(onBack = back) }
+        composable(
+            Routes.INSPECTOR_FOR_LAB_ROW,
+            arguments = listOf(
+                navArgument(Routes.LAB_ROW_ARG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { entry ->
+            InspectorScreen(onBack = back, labRowId = entry.arguments?.getString(Routes.LAB_ROW_ARG))
+        }
+        composable(Routes.LAB) {
+            LabScreen(
+                onBack = back,
+                onStarted = { nav.navigate(Routes.PROGRESS) },
+                onOpenSettings = { nav.navigate(Routes.LAB_SETTINGS) },
+                onCompare = { rowId -> nav.navigate("${Routes.INSPECTOR}?${Routes.LAB_ROW_ARG}=${Uri.encode(rowId)}") },
+            )
+        }
+        composable(Routes.LAB_SETTINGS) { LabSettingsScreen(onBack = back) }
         composable(Routes.TIPS) { TipsScreen(onBack = back) }
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 onBack = back,
+                onOpenLabSettings = { nav.navigate(Routes.LAB_SETTINGS) },
                 onOpenCloud = { nav.navigate(Routes.CLOUD) },
                 onOpenDebug = { nav.navigate(Routes.DEBUG) },
             )

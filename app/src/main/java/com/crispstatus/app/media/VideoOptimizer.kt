@@ -1,24 +1,14 @@
 package com.crispstatus.app.media
 
 import android.net.Uri
-import android.os.Build
 import androidx.annotation.OptIn
-import androidx.media3.common.Effect
-import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.FrameDropEffect
-import androidx.media3.effect.Presentation
-import androidx.media3.transformer.Composition
-import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.EditedMediaItemSequence
-import androidx.media3.transformer.Effects
 import com.crispstatus.app.data.OutputItem
 import com.crispstatus.app.data.OutputStore
 import com.crispstatus.app.diag.AppLog
 import com.crispstatus.app.domain.BitratePlanner
 import com.crispstatus.app.domain.FrameMode
 import com.crispstatus.app.domain.FramePlanner
-import com.crispstatus.app.domain.FrameSize
 import com.crispstatus.app.domain.Limits
 import com.crispstatus.app.domain.Part
 import com.crispstatus.app.domain.Preset
@@ -32,6 +22,7 @@ data class VideoRequest(
     val preset: Preset,
     val frameMode: FrameMode,
     val limits: Limits,
+    val denoise: Boolean = false,
 ) {
     val estimatedBytes: Long
         get() = parts.sumOf { BitratePlanner.plan(it.durationMs, info.hasAudio, preset.maxVideoBps, limits).estimatedBytes }
@@ -74,13 +65,15 @@ class VideoOptimizer(
         val frame = FramePlanner.plan(info.displayWidth, info.displayHeight, request.preset.shortSidePx, request.frameMode)
         val plan = BitratePlanner.plan(part.durationMs, info.hasAudio, request.preset.maxVideoBps, request.limits)
         val dropFrames = FramePlanner.needsFrameDrop(info.fps, request.preset.maxFps)
-        val composition = composition(request, part, frame, dropFrames)
+        val composition = Compositions.clip(
+            request.uri, info, part.startMs, part.endMs, frame, request.frameMode, request.preset.maxFps, request.denoise,
+        )
         val budget = request.limits.sizeBudgetBytes
 
         var videoBps = plan.videoBps
         var retries = 0
         while (true) {
-            AppLog.i("Part ${index + 1}: $frame, ${videoBps / 1000} kbps video, frame drop $dropFrames")
+            AppLog.i("Part ${index + 1}: $frame, ${videoBps / 1000} kbps video, frame drop $dropFrames, denoise ${request.denoise}")
             runner.export(composition, file, videoBps, plan.audioBps.takeIf { it > 0 }, onProgress)
             val size = file.length()
             if (size <= budget || retries == MAX_SIZE_RETRIES) break
@@ -103,43 +96,6 @@ class VideoOptimizer(
             height = result.displayHeight,
             overBudget = size > budget,
         )
-    }
-
-    private fun composition(request: VideoRequest, part: Part, frame: FrameSize, dropFrames: Boolean): Composition {
-        val mediaItem = MediaItem.Builder()
-            .setUri(request.uri)
-            .setClippingConfiguration(
-                MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(part.startMs)
-                    .setEndPositionMs(part.endMs)
-                    .build(),
-            )
-            .build()
-        // Keep shape: the frame already has the source's shape (give or take a pixel of even
-        // rounding), so stretching never adds bars. Fit 9:16: letterbox with black bars.
-        val layout = when (request.frameMode) {
-            FrameMode.KEEP_SHAPE -> Presentation.LAYOUT_STRETCH_TO_FIT
-            FrameMode.FIT_9_16 -> Presentation.LAYOUT_SCALE_TO_FIT
-        }
-        val videoEffects = buildList<Effect> {
-            if (dropFrames) add(FrameDropEffect.createDefaultFrameDropEffect(request.preset.maxFps.toFloat()))
-            add(Presentation.createForWidthAndHeight(frame.width, frame.height, layout))
-        }
-        val edited = EditedMediaItem.Builder(mediaItem)
-            .setEffects(Effects(emptyList(), videoEffects))
-            .build()
-        val sequence = if (request.info.hasAudio) {
-            EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited))
-        } else {
-            EditedMediaItemSequence.withVideoFrom(listOf(edited))
-        }
-        return Composition.Builder(sequence).apply {
-            // HDR phone videos look washed out on Status unless tone-mapped to SDR. Media3 only
-            // tone-maps HDR input, so this is harmless for SDR. The OpenGL tone-mapper needs API 29.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
-            }
-        }.build()
     }
 
     private companion object {

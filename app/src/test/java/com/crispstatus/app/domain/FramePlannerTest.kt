@@ -59,4 +59,18 @@ class FramePlannerTest {
         assertFalse(FramePlanner.needsFrameDrop(24f, 30))
         assertFalse(FramePlanner.needsFrameDrop(null, 30))
     }
+
+    @Test
+    fun `exact 16 by 9 keeps the source's orientation`() {
+        assertEquals(FrameSize(720, 1280), FramePlanner.plan(1080, 1920, 720, FrameMode.EXACT_16_9))
+        assertEquals(FrameSize(1280, 720), FramePlanner.plan(1920, 1080, 720, FrameMode.EXACT_16_9))
+        // Other shapes get the same exact frame (letterboxed).
+        assertEquals(FrameSize(720, 1280), FramePlanner.plan(1080, 1440, 720, FrameMode.EXACT_16_9))
+        assertEquals(FrameSize(720, 1280), FramePlanner.plan(1080, 2340, 720, FrameMode.EXACT_16_9))
+    }
+
+    @Test
+    fun `exact 16 by 9 never upscales`() {
+        assertEquals(FrameSize(480, 852), FramePlanner.plan(480, 854, 720, FrameMode.EXACT_16_9))
+    }
 }

@@ -28,7 +28,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.crispstatus.app.BuildConfig
 import com.crispstatus.app.appContainer
+import com.crispstatus.app.domain.FrameMode
+import com.crispstatus.app.domain.Limits
 import com.crispstatus.app.domain.StatusSpec
+import com.crispstatus.app.domain.VideoDefaults
+import com.crispstatus.app.ui.common.ChoiceRow
+import com.crispstatus.app.ui.common.PresetPicker
+import com.crispstatus.app.ui.common.SwitchRow
 import com.crispstatus.app.ui.common.InfoRow
 import com.crispstatus.app.ui.common.ScreenScaffold
 import com.crispstatus.app.ui.common.SectionTitle
@@ -41,9 +47,17 @@ private val PRESET_FIELDS = listOf(SettingField.SHARP_BITRATE, SettingField.FAST
 private val CUSTOM_FIELDS = listOf(SettingField.CUSTOM_SHORT_SIDE, SettingField.CUSTOM_FPS, SettingField.CUSTOM_BITRATE)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenCloud: () -> Unit, onOpenDebug: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenLabSettings: () -> Unit,
+    onOpenCloud: () -> Unit,
+    onOpenDebug: () -> Unit,
+) {
     val container = appContainer()
     val cloud by container.cloud.settings.collectAsStateWithLifecycle()
+    val defaults by container.settings.videoDefaults.collectAsStateWithLifecycle()
+    val limits by container.limits.collectAsStateWithLifecycle()
+    val lab by container.settings.labSettings.collectAsStateWithLifecycle()
     val vm = viewModel { SettingsViewModel(container.settings) }
     val texts by vm.texts.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -76,6 +90,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenCloud: () -> Unit, onOpenDebug: () 
                 OutlinedButton(onClick = { vm.reset { notify("Back to the defaults") } }) { Text("Reset to defaults") }
             }
         }
+        VideoDefaultsSection(defaults, limits) { changed -> scope.launch { container.settings.saveVideoDefaults(changed) } }
+        SectionTitle("Quality lab")
+        InfoRow(
+            label = "Lab ladder settings",
+            value = "${lab.bitratesKbps.size} bitrates, ${lab.clipSeconds} s, ${lab.fps} fps" +
+                (if (lab.denoise) ", denoise" else "") + (if (lab.exactFrame) ", exact frame" else ""),
+            onClick = onOpenLabSettings,
+        )
         if (cloud.isComplete) {
             SectionTitle("Cloud delivery")
             InfoRow(
@@ -123,4 +145,24 @@ private fun NumberField(field: SettingField, texts: Map<SettingField, String>, o
             .fillMaxWidth()
             .padding(bottom = 4.dp),
     )
+}
+
+/** Saved as soon as something changes: these are choices, not numbers to type. */
+@Composable
+private fun VideoDefaultsSection(defaults: VideoDefaults, limits: Limits, onChange: (VideoDefaults) -> Unit) {
+    SectionTitle("New videos start with")
+    Text(
+        "Saved right away. \"Use these settings\" in the Quality lab fills these in.",
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+    PresetPicker(limits, defaults.presetId) { onChange(defaults.copy(presetId = it)) }
+    Spacer(Modifier.height(8.dp))
+    ChoiceRow(FrameMode.entries.map { it to it.label }, defaults.frameMode) { onChange(defaults.copy(frameMode = it)) }
+    SwitchRow("Light denoise", "Smooths camera grain a little before encoding.", defaults.denoise) {
+        onChange(defaults.copy(denoise = it))
+    }
+    SwitchRow("Start in Split 30 s", "Each 30 s part gets more bitrate than one long part.", defaults.split30) {
+        onChange(defaults.copy(split30 = it))
+    }
 }

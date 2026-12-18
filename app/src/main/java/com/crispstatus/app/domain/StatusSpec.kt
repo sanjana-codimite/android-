@@ -62,6 +62,24 @@ object StatusSpec {
     // only estimate it: the API decides.
     const val CLOUD_WINDOW_HOURS = 24
 
+    // Quality lab (CLAUDE.md Phase 8): one clip exported at these settings to see how WhatsApp's
+    // phone app re-encodes each. All editable in Settings → Quality lab.
+    val LAB_LADDER_KBPS = listOf(800, 1000, 1500, 2000, 2500, 3500)
+    const val LAB_CLIP_SECONDS = 15 // length of the bitrate variants
+    const val LAB_LENGTH_TEST_KBPS = 1500 // this bitrate is also exported at the lengths below
+    val LAB_LENGTH_TEST_SECONDS = listOf(30, 60)
+    const val LAB_SHORT_SIDE_PX = 720
+    val LAB_FPS_OPTIONS = listOf(24, 25, 30)
+    // AAC-LC 44.1 kHz stereo 128 kbps: the audio WhatsApp itself sends.
+    const val LAB_AUDIO_SAMPLE_RATE_HZ = 44_100
+    const val LAB_AUDIO_BPS = 128_000
+
+    // Where WhatsApp keeps the compressed copies of videos you send (Android 11+ layout, Dec 2026).
+    // The Inspector opens the file picker here to compare a sent file with WhatsApp's copy.
+    const val WHATSAPP_SENT_VIDEO_DIR = "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video/Sent"
+    const val WHATSAPP_BUSINESS_SENT_VIDEO_DIR =
+        "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/WhatsApp Business Video/Sent"
+
     // Meta's health check runs before every Send via Cloud; its answer is reused this long (CLAUDE.md 13.4.1).
     const val CLOUD_HEALTH_CACHE_MINUTES = 10
 }

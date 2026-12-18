@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.ExportException
+import com.crispstatus.app.data.LabStore
 import com.crispstatus.app.data.OutputItem
 import com.crispstatus.app.data.OutputStore
 import com.crispstatus.app.diag.AppLog
 import com.crispstatus.app.diag.CrashReporter
 import com.crispstatus.app.domain.PresetId
+import com.crispstatus.app.media.LadderExporter
+import com.crispstatus.app.media.LadderRequest
 import com.crispstatus.app.media.PhotoMode
 import com.crispstatus.app.media.PhotoOptimizer
 import com.crispstatus.app.media.PhotoRequest
@@ -40,6 +43,12 @@ sealed interface JobRequest {
         override val itemCount get() = request.uris.size
         override val estimatedBytes get() = request.estimatedBytes
     }
+
+    /** The Quality lab ladder (CLAUDE.md Phase 8). */
+    data class Ladder(val request: LadderRequest) : JobRequest {
+        override val itemCount get() = request.plan.variants.size
+        override val estimatedBytes get() = request.estimatedBytes
+    }
 }
 
 sealed interface JobState {
@@ -68,6 +77,8 @@ class JobRunner(
     private val videoOptimizer: VideoOptimizer,
     private val photoOptimizer: PhotoOptimizer,
     private val photoToVideo: PhotoToVideo,
+    private val ladderExporter: LadderExporter,
+    private val labStore: LabStore,
 ) {
     private val _state = MutableStateFlow<JobState>(JobState.Idle)
     val state: StateFlow<JobState> = _state.asStateFlow()
@@ -109,6 +120,10 @@ class JobRunner(
             val outputs = when (request) {
                 is JobRequest.Video -> videoOptimizer.optimize(request.request, progress)
                 is JobRequest.Photos -> optimizePhotos(request.request, progress)
+                is JobRequest.Ladder -> ladderExporter.export(request.request, progress).let { result ->
+                    labStore.add(result.rows)
+                    result.outputs
+                }
             }
             AppLog.i("Job done: ${outputs.size} file(s)")
             _state.value = JobState.Done(outputs)
@@ -179,6 +194,7 @@ class JobRunner(
     private fun titleOf(request: JobRequest) = when (request) {
         is JobRequest.Video -> "Optimizing video"
         is JobRequest.Photos -> if (request.itemCount > 1) "Preparing photos" else "Preparing photo"
+        is JobRequest.Ladder -> "Exporting the lab ladder"
     }
 
     private companion object {

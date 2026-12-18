@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -32,13 +33,17 @@ import com.crispstatus.app.ui.common.formatFps
 import com.crispstatus.app.ui.common.formatKbps
 import com.crispstatus.app.ui.common.formatMbps
 import com.crispstatus.app.ui.common.formatMegabytes
+import java.util.Locale
 
+/** [labRowId]: opened from a Quality lab row, to compare its file with WhatsApp's copy. */
 @Composable
-fun InspectorScreen(onBack: () -> Unit) {
+fun InspectorScreen(onBack: () -> Unit, labRowId: String? = null) {
     val container = appContainer()
     val vm = viewModel { InspectorViewModel(container.probe, container.app) }
+    val compareVm = viewModel { CompareViewModel(container, labRowId) }
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val targets = remember { container.sharer.installedTargets() }
 
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let(vm::inspect)
@@ -48,6 +53,8 @@ fun InspectorScreen(onBack: () -> Unit) {
     }
 
     ScreenScaffold(title = "Inspector", onBack = onBack) {
+        // From the lab, comparing is what the owner came for: show it first.
+        if (labRowId != null) CompareSection(compareVm, targets)
         Text(
             "Check any video or photo: codec, size, bitrate and more. Use it to compare files while tuning the settings.",
             style = MaterialTheme.typography.bodyMedium,
@@ -72,6 +79,7 @@ fun InspectorScreen(onBack: () -> Unit) {
                 fields.forEach { (label, value) -> InfoRow(label, value) }
             }
         }
+        if (labRowId == null) CompareSection(compareVm, targets)
     }
 }
 
@@ -90,7 +98,12 @@ private fun MediaInfo.fields(): List<Pair<String, String>> = buildList {
             "Audio" to if (audioCodecMime == null) {
                 "No audio track"
             } else {
-                codecName(audioCodecMime) + (audioBitrateBps?.let { ", " + formatKbps(it) } ?: "")
+                listOfNotNull(
+                    codecName(audioCodecMime),
+                    audioBitrateBps?.let(::formatKbps),
+                    audioSampleRateHz?.let { String.format(Locale.US, "%.1f kHz", it / 1000.0) },
+                    audioChannels?.let { if (it == 1) "mono" else if (it == 2) "stereo" else "$it channels" },
+                ).joinToString(", ")
             },
         )
         add("Duration" to (durationMs?.let(::formatDurationPrecise) ?: "Unknown"))
